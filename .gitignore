@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.env
+.venv/
+*.sqlite3
+*.log
+*.dump
+test-results/
+screenshots/
+
+# Local notes excluded from this repository
+docs/VALIDATION_UA.md
+docs/DEFENSE_DEMO_UA.md
+docs/DEFENCE_DEMO_UA.md
