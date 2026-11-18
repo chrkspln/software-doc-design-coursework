@@ -66,3 +66,31 @@ def locked_trip(pk, new_vehicle=None, new_driver=None):
         raise Conflict('Рейс змінився одночасно. Оновіть сторінку та повторіть дію.')
     trip.vehicle, trip.driver = locked_vehicles[trip.vehicle_id], locked_drivers[trip.driver_id]
     return trip, locked_vehicles, locked_drivers
+
+
+class TripService:
+    @staticmethod
+    @transaction.atomic
+    def plan(data, actor):
+        vehicle = Vehicle.objects.select_for_update().get(pk=data['vehicle'].pk)
+        driver = Driver.objects.select_for_update().get(pk=data['driver'].pk)
+        if data['planned_start_at'] >= data['planned_end_at']:
+            raise ValidationError({'planned_end_at': 'Повернення має бути пізніше виїзду.'})
+        check_resources(vehicle, driver, data['planned_start_at'], data['planned_end_at'])
+        trip = save_validated(Trip(**{**data, 'vehicle': vehicle, 'driver': driver}, created_by=actor))
+        return trip
+
+    @staticmethod
+    @transaction.atomic
+    def replan(pk, data):
+        trip, vehicles, drivers = locked_trip(pk, data.get('vehicle'), data.get('driver'))
+        if trip.status != 'PLANNED':
+            raise Conflict('Редагувати можна лише запланований рейс.')
+        for key, value in data.items():
+            if key == 'vehicle': value = vehicles[value.pk]
+            if key == 'driver': value = drivers[value.pk]
+            setattr(trip, key, value)
+        if trip.planned_start_at >= trip.planned_end_at:
+            raise ValidationError({'planned_end_at': 'Повернення має бути пізніше виїзду.'})
+        check_resources(trip.vehicle, trip.driver, trip.planned_start_at, trip.planned_end_at, trip.pk)
+        return save_validated(trip)
