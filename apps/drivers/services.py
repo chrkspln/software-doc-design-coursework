@@ -40,3 +40,20 @@ class DriverService:
         obj = save_validated(MedicalExam(**data))
         refresh_reminders()
         return obj
+
+
+class DriverAccountService:
+    @staticmethod
+    @transaction.atomic
+    def link_account(driver_id, user_id):
+        driver = Driver.objects.select_for_update().get(pk=driver_id)
+        user = User.objects.select_for_update().get(pk=user_id)
+        if user.is_superuser or user.is_staff or user.groups.filter(name='MANAGER').exists():
+            raise Conflict('Для водія потрібен окремий обліковий запис без адміністративних прав.')
+        if driver.user_id not in (None, user.pk) or Driver.objects.exclude(pk=driver.pk).filter(user=user).exists():
+            raise Conflict('Водій або обліковий запис уже має іншу прив’язку.')
+        driver.user = user
+        driver.save()
+        user.groups.add(Group.objects.get_or_create(name='DRIVER')[0])
+        refresh_reminders()
+        return driver
