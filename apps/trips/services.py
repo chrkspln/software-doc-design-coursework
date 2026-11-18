@@ -118,3 +118,21 @@ class TripService:
         save_validated(trip)
         refresh_reminders()
         return trip
+
+    @staticmethod
+    @transaction.atomic
+    def complete(pk, end_odometer_km, at=None):
+        trip, _, _ = locked_trip(pk)
+        if trip.status != 'IN_PROGRESS':
+            raise Conflict('Завершити можна лише поточний рейс.')
+        at = at or timezone.now()
+        if at > timezone.now() or at <= trip.actual_start_at:
+            raise ValidationError({'actual_end_at': 'Повернення має бути пізніше виїзду і не в майбутньому.'})
+        if end_odometer_km < trip.start_odometer_km:
+            raise ValidationError({'end_odometer_km': 'Одометр не може зменшуватися.'})
+        trip.actual_end_at, trip.end_odometer_km, trip.status = at, end_odometer_km, 'COMPLETED'
+        save_validated(trip)
+        trip.vehicle.odometer_km = end_odometer_km
+        trip.vehicle.save()
+        refresh_reminders()
+        return trip
