@@ -136,3 +136,14 @@ class TripService:
         trip.vehicle.save()
         refresh_reminders()
         return trip
+
+    @staticmethod
+    @transaction.atomic
+    def cancel(pk, reason):
+        trip, _, _ = locked_trip(pk)
+        if trip.status != 'PLANNED':
+            raise Conflict('Скасувати можна лише запланований рейс.')
+        if not reason.strip():
+            raise ValidationError({'cancellation_reason': 'Вкажіть причину скасування.'})
+        trip.status, trip.cancellation_reason = 'CANCELLED', reason.strip()
+        return save_validated(trip)
