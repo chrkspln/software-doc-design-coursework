@@ -53,3 +53,16 @@ def preflight(trip, at=None):
     if vehicle.maintenance_plans.filter(status='PLANNED').filter(Q(due_date__lte=today) | Q(due_odometer_km__lte=vehicle.odometer_km)).exists():
         warnings.append('Настав або минув строк планового ТО.')
     return {'blockers': blockers, 'warnings': warnings}
+
+
+def locked_trip(pk, new_vehicle=None, new_driver=None):
+    snapshot = Trip.objects.get(pk=pk)
+    vehicles = sorted({snapshot.vehicle_id, new_vehicle.pk if new_vehicle else snapshot.vehicle_id})
+    drivers = sorted({snapshot.driver_id, new_driver.pk if new_driver else snapshot.driver_id})
+    locked_vehicles = {v.pk: v for v in Vehicle.objects.select_for_update().filter(pk__in=vehicles).order_by('pk')}
+    locked_drivers = {v.pk: v for v in Driver.objects.select_for_update().filter(pk__in=drivers).order_by('pk')}
+    trip = Trip.objects.select_for_update().get(pk=pk)
+    if trip.vehicle_id != snapshot.vehicle_id or trip.driver_id != snapshot.driver_id:
+        raise Conflict('Рейс змінився одночасно. Оновіть сторінку та повторіть дію.')
+    trip.vehicle, trip.driver = locked_vehicles[trip.vehicle_id], locked_drivers[trip.driver_id]
+    return trip, locked_vehicles, locked_drivers
