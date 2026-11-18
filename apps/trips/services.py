@@ -18,3 +18,38 @@ def check_resources(vehicle, driver, start, end, exclude=None):
         conflicts = conflicts.exclude(pk=exclude)
     if conflicts.exists():
         raise Conflict('Автомобіль або водій уже зайнятий у вибраний час.')
+
+
+def preflight(trip, at=None):
+    at = at or timezone.now()
+    today = timezone.localdate(at)
+    vehicle, driver = trip.vehicle, trip.driver
+    blockers, warnings = [], []
+    if vehicle.archived_at or not driver.is_active:
+        blockers.append('Автомобіль або водій неактивний.')
+    if vehicle.technical_condition != Vehicle.Condition.SERVICEABLE:
+        blockers.append('Автомобіль несправний або перебуває на ТО.')
+    if not driver.license_number or not driver.license_valid_until:
+        blockers.append('Посвідчення водія відсутнє або дані неповні.')
+    elif driver.license_valid_until < today:
+        blockers.append('Строк посвідчення водія закінчився.')
+    if driver.license_issued_on and driver.license_issued_on > today:
+        blockers.append('Посвідчення ще не набуло чинності.')
+    if vehicle.required_license_category not in driver.license_categories:
+        blockers.append('Немає потрібної категорії посвідчення.')
+    if driver.license_valid_until and driver.license_valid_until < timezone.localdate(trip.planned_end_at):
+        warnings.append('Посвідчення закінчується до планового повернення.')
+    active = Trip.objects.filter(status='IN_PROGRESS').filter(Q(vehicle=vehicle) | Q(driver=driver)).exclude(pk=trip.pk)
+    if active.exists():
+        blockers.append('Автомобіль або водій уже перебуває в рейсі.')
+    if not vehicle.insurance_policies.filter(valid_from__lte=today, valid_until__gte=today).exists():
+        warnings.append('Немає чинного страхового полісу.')
+    exam = driver.medical_exams.filter(examined_on__lte=today).first()
+    if not exam or exam.valid_until < today or exam.result != 'FIT':
+        warnings.append('Медогляд відсутній, прострочений або має негативний результат.')
+    inspection = vehicle.technical_inspections.filter(inspected_on__lte=today).first()
+    if not inspection or inspection.valid_until < today or inspection.result != 'PASSED':
+        warnings.append('Технічна перевірка відсутня, прострочена або не пройдена.')
+    if vehicle.maintenance_plans.filter(status='PLANNED').filter(Q(due_date__lte=today) | Q(due_odometer_km__lte=vehicle.odometer_km)).exists():
+        warnings.append('Настав або минув строк планового ТО.')
+    return {'blockers': blockers, 'warnings': warnings}
