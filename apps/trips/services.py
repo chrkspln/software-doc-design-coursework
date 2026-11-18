@@ -94,3 +94,27 @@ class TripService:
             raise ValidationError({'planned_end_at': 'Повернення має бути пізніше виїзду.'})
         check_resources(trip.vehicle, trip.driver, trip.planned_start_at, trip.planned_end_at, trip.pk)
         return save_validated(trip)
+
+    @staticmethod
+    @transaction.atomic
+    def start(pk, at=None):
+        trip, _, _ = locked_trip(pk)
+        if trip.status != 'PLANNED':
+            raise Conflict('Почати можна лише запланований рейс.')
+        now = timezone.now()
+        at = at or now
+        if at > now or at < trip.vehicle.activated_at:
+            raise ValidationError({'actual_start_at': 'Час має бути в межах фактичного обліку автомобіля і не в майбутньому.'})
+        result = preflight(trip, at)
+        if result['blockers']:
+            raise Conflict(' '.join(result['blockers']))
+        previous_end = Trip.objects.filter(status='COMPLETED').filter(Q(vehicle=trip.vehicle) | Q(driver=trip.driver)).aggregate(value=Max('actual_end_at'))['value']
+        if previous_end and at < previous_end:
+            raise Conflict('Час виїзду перетинає попередній завершений рейс.')
+        check_resources(trip.vehicle, trip.driver, at, max(trip.planned_end_at, now, at + timedelta(microseconds=1)), trip.pk)
+        trip.actual_start_at = at
+        trip.start_odometer_km = trip.vehicle.odometer_km
+        trip.status = 'IN_PROGRESS'
+        save_validated(trip)
+        refresh_reminders()
+        return trip
