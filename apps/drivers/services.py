@@ -32,3 +32,11 @@ class DriverService:
         validate_driver(obj)
         refresh_reminders()
         return obj
+
+    @staticmethod
+    @transaction.atomic
+    def add_medical_exam(data):
+        Driver.objects.select_for_update().get(pk=data['driver'].pk)
+        obj = save_validated(MedicalExam(**data))
+        refresh_reminders()
+        return obj
