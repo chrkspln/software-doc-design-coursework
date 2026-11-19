@@ -80,3 +80,14 @@ class MaintenanceService:
                 repeat_days=obj.repeat_days, repeat_km=obj.repeat_km))
         refresh_reminders()
         return obj
+
+    @staticmethod
+    @transaction.atomic
+    def cancel(pk):
+        obj = lock_plan(pk)
+        if obj.status != 'PLANNED':
+            raise Conflict('Скасувати можна лише заплановане ТО.')
+        obj.status = 'CANCELLED'
+        obj.save()
+        refresh_reminders()
+        return obj
