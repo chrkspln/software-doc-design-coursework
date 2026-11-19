@@ -55,3 +55,28 @@ class MaintenanceService:
         save_validated(obj)
         refresh_reminders()
         return obj
+
+    @staticmethod
+    @transaction.atomic
+    def complete(pk, data, actor):
+        obj = lock_plan(pk)
+        if obj.status != 'IN_PROGRESS':
+            raise Conflict('Завершити можна лише поточне ТО.')
+        now = timezone.now()
+        record = save_validated(MaintenanceRecord(plan=obj, performed_at=now,
+            odometer_km=obj.vehicle.odometer_km, work_description=data['work_description'],
+            result_condition=data['result_condition'], created_by=actor))
+        if data.get('amount') is not None:
+            ExpenseService.record({'vehicle': obj.vehicle, 'category': 'REPAIR', 'amount': data['amount'],
+                'incurred_on': timezone.localdate(now), 'maintenance_record': record, 'description': obj.title}, actor)
+        obj.status, obj.completed_at = 'COMPLETED', now
+        obj.save()
+        obj.vehicle.technical_condition = record.result_condition
+        obj.vehicle.save()
+        if obj.repeat_days or obj.repeat_km:
+            save_validated(MaintenancePlan(vehicle=obj.vehicle, title=obj.title,
+                due_date=timezone.localdate(now)+timedelta(days=obj.repeat_days) if obj.repeat_days else None,
+                due_odometer_km=obj.vehicle.odometer_km+obj.repeat_km if obj.repeat_km else None,
+                repeat_days=obj.repeat_days, repeat_km=obj.repeat_km))
+        refresh_reminders()
+        return obj
