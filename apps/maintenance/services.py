@@ -40,3 +40,18 @@ class MaintenanceService:
         save_validated(obj)
         refresh_reminders()
         return obj
+
+    @staticmethod
+    @transaction.atomic
+    def start(pk):
+        obj = lock_plan(pk)
+        if obj.status != 'PLANNED' or obj.vehicle.archived_at:
+            raise Conflict('ТО недоступне для початку.')
+        if obj.vehicle.trips.filter(status='IN_PROGRESS').exists() or obj.vehicle.maintenance_plans.filter(status='IN_PROGRESS').exists():
+            raise Conflict('Автомобіль уже в рейсі або на ТО.')
+        obj.status, obj.started_at = 'IN_PROGRESS', timezone.now()
+        obj.vehicle.technical_condition = Vehicle.Condition.IN_MAINTENANCE
+        obj.vehicle.save()
+        save_validated(obj)
+        refresh_reminders()
+        return obj
