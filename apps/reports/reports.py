@@ -65,3 +65,39 @@ class BaseReport(ABC):
     def format_result(self, metrics, params, as_of):
         return {'type': self.report_type, 'filters': {k: str(v) for k,v in params.items() if k not in ['start', 'end']},
                 'as_of': as_of, 'definition': self.definition, 'columns': list(metrics['rows'][0]) if metrics['rows'] else [], **metrics}
+
+
+class UtilizationReport(BaseReport):
+    report_type = 'utilization'
+    definition = ('Фактичні години рейсів / календарні години обліку × 100%. Ураховано ночі, вихідні та ТО. '
+                  'Це зайнятість рейсами, включно із зупинками; показник не вимірює роботу двигуна чи продуктивність. '
+                  'Загальний відсоток зважено за календарними годинами.')
+
+    def load_data(self, params, as_of):
+        vehicles = Vehicle.objects.all()
+        if params.get('vehicle_id'):
+            vehicles = vehicles.filter(pk=params['vehicle_id'])
+        return vehicles.prefetch_related('trips')
+
+    def calculate(self, data, params, as_of):
+        rows, total_busy, total_calendar = [], 0.0, 0.0
+        for vehicle in data:
+            start = max(params['start'], vehicle.activated_at)
+            end = min(params['end'], as_of, vehicle.archived_at or as_of)
+            hours = max(0, (end-start).total_seconds()/3600)
+            actual, planned = [], []
+            for trip in vehicle.trips.all():
+                if trip.status == 'COMPLETED':
+                    actual.append((max(start, trip.actual_start_at), min(end, trip.actual_end_at)))
+                elif trip.status == 'IN_PROGRESS':
+                    actual.append((max(start, trip.actual_start_at), end))
+                if trip.status == 'PLANNED':
+                    planned.append((max(params['start'], vehicle.activated_at, trip.planned_start_at), min(params['end'], vehicle.archived_at or params['end'], trip.planned_end_at)))
+            busy = union_hours(actual)
+            total_busy += busy
+            total_calendar += hours
+            rows.append({'vehicle_id': vehicle.pk, 'vehicle': str(vehicle), 'busy_hours': round(busy, 4),
+                'calendar_hours': round(hours, 4), 'utilization_percent': round(100*busy/hours, 2) if hours else None,
+                'planned_hours': round(union_hours(planned), 4)})
+        return {'rows': rows, 'totals': {'busy_hours': round(total_busy, 4), 'calendar_hours': round(total_calendar, 4),
+            'utilization_percent': round(100*total_busy/total_calendar, 2) if total_calendar else None}}
