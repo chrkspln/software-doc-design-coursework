@@ -1,0 +1,53 @@
+from django.contrib.auth.models import User
+from django.db.models import Q, Sum
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import mixins, viewsets, serializers
+from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from apps.accounts.permissions import IsFleetManager, IsFleetMember, active_driver, is_manager
+from apps.fleet.models import Vehicle
+from apps.fleet.services import VehicleService
+from apps.drivers.models import Driver, MedicalExam
+from apps.drivers.services import DriverService, DriverAccountService
+from apps.trips.models import Trip
+from apps.trips.services import TripService, preflight
+from apps.maintenance.models import MaintenancePlan, MaintenanceRecord
+from apps.maintenance.services import MaintenanceService
+from apps.compliance.models import InsurancePolicy, TechnicalInspection
+from apps.compliance.services import ComplianceService
+from apps.expenses.models import Expense
+from apps.expenses.services import ExpenseService
+from apps.reminders.models import Reminder, Notification
+from apps.reports.reports import UtilizationReport, ExpenseReport, UsageReport
+from .serializers import *
+
+
+def validated(serializer_class, request):
+    obj = serializer_class(data=request.data)
+    obj.is_valid(raise_exception=True)
+    return obj.validated_data
+
+
+class ListViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
+    permission_classes = [IsFleetManager]
+    filter_fields = []
+    search_fields = []
+
+    def filter_queryset(self, queryset):
+        for key in self.filter_fields:
+            value = self.request.query_params.get(key)
+            if value not in (None, ''):
+                if key.endswith('_id'):
+                    try: value = int(value)
+                    except ValueError: raise serializers.ValidationError({key: 'Потрібен числовий ID.'})
+                queryset = queryset.filter(**{key: value})
+        query = self.request.query_params.get('search', '').strip()
+        if query and self.search_fields:
+            clauses = Q()
+            for name in self.search_fields:
+                clauses |= Q(**{name+'__icontains': query})
+            queryset = queryset.filter(clauses)
+        return queryset
