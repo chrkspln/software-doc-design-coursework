@@ -59,3 +59,22 @@ class DriverSerializer(StrictModelSerializer):
 class MedicalExamSerializer(StrictModelSerializer):
     class Meta(StrictModelSerializer.Meta):
         model = MedicalExam
+
+
+class TripSerializer(StrictModelSerializer):
+    vehicle_name = serializers.CharField(source='vehicle.__str__', read_only=True)
+    driver_name = serializers.CharField(source='driver.full_name', read_only=True)
+    distance_km = serializers.ReadOnlyField()
+
+    class Meta(StrictModelSerializer.Meta):
+        model = Trip
+        read_only_fields = StrictModelSerializer.Meta.read_only_fields + ['status', 'actual_start_at', 'actual_end_at', 'start_odometer_km', 'end_odometer_km', 'cancellation_reason']
+
+
+class DriverTripSerializer(serializers.ModelSerializer):
+    vehicle = serializers.CharField(source='vehicle.__str__')
+
+    class Meta:
+        model = Trip
+        fields = ['id', 'vehicle', 'route_origin', 'route_destination', 'route_description', 'planned_start_at',
+                  'planned_end_at', 'actual_start_at', 'actual_end_at', 'status', 'distance_km']
