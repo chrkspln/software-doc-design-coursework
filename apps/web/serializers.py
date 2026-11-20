@@ -20,3 +20,23 @@ class StrictModelSerializer(serializers.ModelSerializer):
         fields = '__all__'
         read_only_fields = ['id', 'created_at', 'updated_at', 'created_by']
         validators = []
+
+
+class VehicleSerializer(StrictModelSerializer):
+    display_name = serializers.CharField(source='__str__', read_only=True)
+
+    class Meta(StrictModelSerializer.Meta):
+        model = Vehicle
+        read_only_fields = StrictModelSerializer.Meta.read_only_fields + ['archived_at']
+
+    def get_fields(self):
+        fields = super().get_fields()
+        if self.instance is not None:
+            for name in ['odometer_km', 'activated_at']:
+                fields[name].read_only = True
+        return fields
+
+    def validate_technical_condition(self, value):
+        if value == 'IN_MAINTENANCE':
+            raise serializers.ValidationError('Почніть ТО через відповідну операцію.')
+        return value
