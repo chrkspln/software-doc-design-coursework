@@ -105,3 +105,48 @@ class MedicalExamViewSet(ListViewSet):
 
     def create(self, request):
         return Response(self.serializer_class(DriverService.add_medical_exam(validated(self.serializer_class, request))).data, status=201)
+
+
+class TripViewSet(ListViewSet):
+    queryset = Trip.objects.select_related('vehicle', 'driver')
+    serializer_class = TripSerializer
+    filter_fields = ['vehicle_id', 'driver_id', 'status']
+    search_fields = ['route_origin', 'route_destination', 'vehicle__registration_number', 'driver__full_name']
+
+    def result(self, obj, status=200):
+        data = self.serializer_class(obj).data
+        checks = preflight(obj)
+        data['warnings'] = checks['warnings'] + (checks['blockers'] if obj.status == 'PLANNED' else [])
+        if obj.status == 'COMPLETED' and Trip.objects.filter(status='PLANNED', planned_start_at__lt=obj.actual_end_at,
+                planned_end_at__gt=obj.actual_start_at).filter(Q(vehicle=obj.vehicle) | Q(driver=obj.driver)).exists():
+            data['warnings'].append('Фактичний рейс зачепив інші плани. Перевірте та перенесіть відповідні призначення.')
+        return Response(data, status=status)
+
+    def create(self, request):
+        return self.result(TripService.plan(validated(self.serializer_class, request), request.user), 201)
+
+    def partial_update(self, request, pk=None):
+        serializer = self.serializer_class(self.get_object(), data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        return self.result(TripService.replan(pk, serializer.validated_data))
+
+    @action(detail=True, methods=['get'])
+    def preflight(self, request, pk=None):
+        return Response(preflight(self.get_object()))
+
+    @action(detail=True, methods=['post'])
+    def start(self, request, pk=None):
+        self.get_object()
+        data = validated(StartSerializer, request)
+        return self.result(TripService.start(pk, data.get('actual_start_at')))
+
+    @action(detail=True, methods=['post'])
+    def complete(self, request, pk=None):
+        self.get_object()
+        data = validated(CompleteSerializer, request)
+        return self.result(TripService.complete(pk, data['end_odometer_km'], data.get('actual_end_at')))
+
+    @action(detail=True, methods=['post'])
+    def cancel(self, request, pk=None):
+        self.get_object()
+        return self.result(TripService.cancel(pk, validated(CancelSerializer, request)['cancellation_reason']))
