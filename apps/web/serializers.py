@@ -125,3 +125,22 @@ class NotificationSerializer(serializers.ModelSerializer):
     class Meta:
         model = Notification
         fields = ['id', 'message', 'severity_snapshot', 'created_at', 'read_at', 'is_active', 'last_checked_at']
+
+
+class StartSerializer(serializers.Serializer):
+    actual_start_at = serializers.DateTimeField(required=False)
+
+
+class CompleteSerializer(serializers.Serializer):
+    actual_end_at = serializers.DateTimeField(required=False)
+    end_odometer_km = serializers.IntegerField(min_value=0)
+
+
+class CancelSerializer(serializers.Serializer):
+    cancellation_reason = serializers.CharField(allow_blank=False)
+
+
+class MaintenanceCompleteSerializer(serializers.Serializer):
+    work_description = serializers.CharField()
+    result_condition = serializers.ChoiceField(choices=['SERVICEABLE', 'NEEDS_REPAIR'])
+    amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0.01"), required=False)
