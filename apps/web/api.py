@@ -208,3 +208,12 @@ class InspectionViewSet(ListViewSet):
 
     def create(self, request):
         return Response(self.serializer_class(ComplianceService.add_inspection(validated(self.serializer_class, request))).data, status=201)
+
+
+class ExpenseViewSet(ListViewSet):
+    queryset = Expense.objects.select_related('vehicle')
+    serializer_class = ExpenseSerializer
+    filter_fields = ['vehicle_id', 'category']
+
+    def create(self, request):
+        return Response(self.serializer_class(ExpenseService.record(validated(self.serializer_class, request), request.user)).data, status=201)
