@@ -121,3 +121,35 @@ class ExpenseReport(BaseReport):
             monthly[key] = monthly.get(key, Decimal('0')) + item.amount
         return {'rows': rows, 'totals': {'amount': f'{total:.2f}', 'currency': 'UAH',
                 'by_month': {k: f'{v:.2f}' for k,v in sorted(monthly.items())}}}
+
+
+class UsageReport(BaseReport):
+    report_type = 'usage'
+    definition = ('Завершені рейси віднесено до періоду за фактичним поверненням. Пробіг і тривалість кожного такого рейсу '
+                  'враховано повністю; відстань не ділиться між днями без проміжних вимірювань. Інші стани пораховано окремо за плановим виїздом.')
+
+    def load_data(self, params, as_of):
+        qs = Trip.objects.select_related('vehicle', 'driver')
+        for key in ['vehicle_id', 'driver_id']:
+            if params.get(key): qs = qs.filter(**{key: params[key]})
+        completed = qs.filter(status='COMPLETED', actual_end_at__gte=params['start'], actual_end_at__lt=params['end'])
+        other = dict(qs.filter(planned_start_at__gte=params['start'], planned_start_at__lt=params['end']).exclude(status='COMPLETED').values('status').annotate(n=Count('id')).values_list('status', 'n'))
+        return completed, other
+
+    def calculate(self, data, params, as_of):
+        completed, other = data
+        rows = [{'trip_id': trip.pk, 'vehicle': str(trip.vehicle), 'driver': trip.driver.full_name, 'distance_km': trip.distance_km,
+                 'duration_hours': round((trip.actual_end_at-trip.actual_start_at).total_seconds()/3600, 4)} for trip in completed]
+        distance = sum(r['distance_km'] for r in rows)
+        groups = {}
+        for field in ['vehicle', 'driver']:
+            grouped = {}
+            for row in rows:
+                group = grouped.setdefault(row[field], {'name': row[field], 'trip_count': 0, 'distance_km': 0, 'duration_hours': 0})
+                group['trip_count'] += 1
+                group['distance_km'] += row['distance_km']
+                group['duration_hours'] = round(group['duration_hours'] + row['duration_hours'], 4)
+            groups['by_'+field] = list(grouped.values())
+        return {'rows': rows, **groups, 'totals': {'completed_trip_count': len(rows), 'total_distance_km': distance,
+            'total_completed_duration_hours': round(sum(r['duration_hours'] for r in rows),4),
+            'average_distance_km': round(distance/len(rows),2) if rows else None, 'other_status_counts': other}}
