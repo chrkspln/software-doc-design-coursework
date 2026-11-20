@@ -150,3 +150,41 @@ class TripViewSet(ListViewSet):
     def cancel(self, request, pk=None):
         self.get_object()
         return self.result(TripService.cancel(pk, validated(CancelSerializer, request)['cancellation_reason']))
+
+
+class MaintenanceViewSet(ListViewSet):
+    queryset = MaintenancePlan.objects.select_related('vehicle')
+    serializer_class = MaintenanceSerializer
+    filter_fields = ['vehicle_id', 'status']
+
+    def create(self, request):
+        return Response(self.serializer_class(MaintenanceService.plan(validated(self.serializer_class, request))).data, status=201)
+
+    def partial_update(self, request, pk=None):
+        obj = self.get_object()
+        data = self.serializer_class(obj, data=request.data, partial=True)
+        data.is_valid(raise_exception=True)
+        if 'vehicle' in data.validated_data:
+            raise serializers.ValidationError('Автомобіль плану ТО не змінюється; створіть новий план.')
+        return Response(self.serializer_class(MaintenanceService.update(pk, data.validated_data)).data)
+
+    @action(detail=True, methods=['post'])
+    def start(self, request, pk=None):
+        self.get_object()
+        return Response(self.serializer_class(MaintenanceService.start(pk)).data)
+
+    @action(detail=True, methods=['post'])
+    def complete(self, request, pk=None):
+        self.get_object()
+        return Response(self.serializer_class(MaintenanceService.complete(pk, validated(MaintenanceCompleteSerializer, request), request.user)).data)
+
+    @action(detail=True, methods=['post'])
+    def cancel(self, request, pk=None):
+        self.get_object()
+        return Response(self.serializer_class(MaintenanceService.cancel(pk)).data)
+
+
+class MaintenanceRecordViewSet(ListViewSet):
+    queryset = MaintenanceRecord.objects.all()
+    serializer_class = RecordSerializer
+    filter_fields = ['plan_id']
