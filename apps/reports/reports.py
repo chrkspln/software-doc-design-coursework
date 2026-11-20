@@ -101,3 +101,23 @@ class UtilizationReport(BaseReport):
                 'planned_hours': round(union_hours(planned), 4)})
         return {'rows': rows, 'totals': {'busy_hours': round(total_busy, 4), 'calendar_hours': round(total_calendar, 4),
             'utilization_percent': round(100*total_busy/total_calendar, 2) if total_calendar else None}}
+
+
+class ExpenseReport(BaseReport):
+    report_type = 'expenses'
+    definition = 'Фактичні витрати в UAH за датою incurred_on. Поліс і ТО не додаються повторно. Страхування не розподіляється на місяці покриття.'
+
+    def load_data(self, params, as_of):
+        qs = Expense.objects.filter(incurred_on__range=(params['from'], params['to']))
+        return qs.filter(vehicle_id=params['vehicle_id']) if params.get('vehicle_id') else qs
+
+    def calculate(self, data, params, as_of):
+        total = data.aggregate(total=Sum('amount'))['total'] or Decimal('0')
+        rows = [{'vehicle_id': x['vehicle_id'], 'vehicle': x['vehicle__registration_number'], 'category': x['category'], 'amount': f"{x['amount']:.2f}", 'currency': 'UAH'}
+                for x in data.order_by().values('vehicle_id', 'vehicle__registration_number', 'category').annotate(amount=Sum('amount')).order_by('vehicle_id','category')]
+        monthly = {}
+        for item in data:
+            key = item.incurred_on.strftime('%Y-%m')
+            monthly[key] = monthly.get(key, Decimal('0')) + item.amount
+        return {'rows': rows, 'totals': {'amount': f'{total:.2f}', 'currency': 'UAH',
+                'by_month': {k: f'{v:.2f}' for k,v in sorted(monthly.items())}}}
