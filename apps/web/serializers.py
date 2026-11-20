@@ -78,3 +78,28 @@ class DriverTripSerializer(serializers.ModelSerializer):
         model = Trip
         fields = ['id', 'vehicle', 'route_origin', 'route_destination', 'route_description', 'planned_start_at',
                   'planned_end_at', 'actual_start_at', 'actual_end_at', 'status', 'distance_km']
+
+
+class MaintenanceSerializer(StrictModelSerializer):
+    vehicle_name = serializers.CharField(source='vehicle.__str__', read_only=True)
+
+    class Meta(StrictModelSerializer.Meta):
+        model = MaintenancePlan
+        read_only_fields = StrictModelSerializer.Meta.read_only_fields + ['status', 'started_at', 'completed_at']
+
+
+class RecordSerializer(StrictModelSerializer):
+    class Meta(StrictModelSerializer.Meta):
+        model = MaintenanceRecord
+
+
+class PolicySerializer(StrictModelSerializer):
+    amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0.01"), required=False, write_only=True)
+
+    class Meta(StrictModelSerializer.Meta):
+        model = InsurancePolicy
+
+
+class InspectionSerializer(StrictModelSerializer):
+    class Meta(StrictModelSerializer.Meta):
+        model = TechnicalInspection
