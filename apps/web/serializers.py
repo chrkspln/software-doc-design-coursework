@@ -103,3 +103,25 @@ class PolicySerializer(StrictModelSerializer):
 class InspectionSerializer(StrictModelSerializer):
     class Meta(StrictModelSerializer.Meta):
         model = TechnicalInspection
+
+
+class ExpenseSerializer(StrictModelSerializer):
+    vehicle_name = serializers.CharField(source='vehicle.__str__', read_only=True)
+
+    class Meta(StrictModelSerializer.Meta):
+        model = Expense
+
+
+class ReminderSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Reminder
+        fields = '__all__'
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    is_active = serializers.BooleanField(source='reminder.is_active', read_only=True)
+    last_checked_at = serializers.DateTimeField(source='reminder.last_checked_at', read_only=True)
+
+    class Meta:
+        model = Notification
+        fields = ['id', 'message', 'severity_snapshot', 'created_at', 'read_at', 'is_active', 'last_checked_at']
