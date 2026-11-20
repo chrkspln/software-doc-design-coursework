@@ -51,3 +51,24 @@ class ListViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gen
                 clauses |= Q(**{name+'__icontains': query})
             queryset = queryset.filter(clauses)
         return queryset
+
+
+class VehicleViewSet(ListViewSet):
+    queryset = Vehicle.objects.all()
+    serializer_class = VehicleSerializer
+    search_fields = ['vin', 'registration_number', 'make', 'model']
+
+    def create(self, request):
+        obj = VehicleService.create(validated(self.serializer_class, request))
+        return Response(self.serializer_class(obj).data, status=201)
+
+    def partial_update(self, request, pk=None):
+        self.get_object()
+        serializer = self.serializer_class(self.get_object(), data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        return Response(self.serializer_class(VehicleService.update(pk, serializer.validated_data)).data)
+
+    @action(detail=True, methods=['post'])
+    def archive(self, request, pk=None):
+        self.get_object()
+        return Response(self.serializer_class(VehicleService.archive(pk)).data)
