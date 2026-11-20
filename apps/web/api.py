@@ -188,3 +188,23 @@ class MaintenanceRecordViewSet(ListViewSet):
     queryset = MaintenanceRecord.objects.all()
     serializer_class = RecordSerializer
     filter_fields = ['plan_id']
+
+
+class PolicyViewSet(ListViewSet):
+    queryset = InsurancePolicy.objects.all()
+    serializer_class = PolicySerializer
+    filter_fields = ['vehicle_id']
+
+    def create(self, request):
+        data = validated(self.serializer_class, request)
+        amount = data.pop('amount', None)
+        return Response(self.serializer_class(ComplianceService.add_policy(data, request.user, amount)).data, status=201)
+
+
+class InspectionViewSet(ListViewSet):
+    queryset = TechnicalInspection.objects.all()
+    serializer_class = InspectionSerializer
+    filter_fields = ['vehicle_id']
+
+    def create(self, request):
+        return Response(self.serializer_class(ComplianceService.add_inspection(validated(self.serializer_class, request))).data, status=201)
