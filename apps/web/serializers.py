@@ -40,3 +40,22 @@ class VehicleSerializer(StrictModelSerializer):
         if value == 'IN_MAINTENANCE':
             raise serializers.ValidationError('Почніть ТО через відповідну операцію.')
         return value
+
+
+class DriverSerializer(StrictModelSerializer):
+    class Meta(StrictModelSerializer.Meta):
+        model = Driver
+        read_only_fields = StrictModelSerializer.Meta.read_only_fields + ['user']
+
+    def validate_license_categories(self, value):
+        if not isinstance(value, list) or any(v not in LICENSE_CATEGORIES for v in value):
+            raise serializers.ValidationError('Вкажіть список категорій, наприклад ["B", "C"].')
+        return value
+
+    def validate_license_number(self, value):
+        return value or None
+
+
+class MedicalExamSerializer(StrictModelSerializer):
+    class Meta(StrictModelSerializer.Meta):
+        model = MedicalExam
