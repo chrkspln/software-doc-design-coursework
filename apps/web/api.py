@@ -72,3 +72,36 @@ class VehicleViewSet(ListViewSet):
     def archive(self, request, pk=None):
         self.get_object()
         return Response(self.serializer_class(VehicleService.archive(pk)).data)
+
+
+class DriverViewSet(ListViewSet):
+    queryset = Driver.objects.all()
+    serializer_class = DriverSerializer
+    search_fields = ['full_name', 'license_number', 'phone']
+
+    def create(self, request):
+        obj = DriverService.create(validated(self.serializer_class, request))
+        return Response(self.serializer_class(obj).data, status=201)
+
+    def partial_update(self, request, pk=None):
+        serializer = self.serializer_class(self.get_object(), data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        return Response(self.serializer_class(DriverService.update(pk, serializer.validated_data)).data)
+
+    @action(detail=True, methods=['post'], url_path='link-account')
+    def link_account(self, request, pk=None):
+        self.get_object()
+        if not request.user.is_superuser:
+            raise PermissionDenied('Прив’язка облікового запису доступна адміністратору.')
+        user_id = serializers.IntegerField(min_value=1).run_validation(request.data.get('user_id'))
+        get_object_or_404(User, pk=user_id)
+        return Response(self.serializer_class(DriverAccountService.link_account(pk, user_id)).data)
+
+
+class MedicalExamViewSet(ListViewSet):
+    queryset = MedicalExam.objects.all()
+    serializer_class = MedicalExamSerializer
+    filter_fields = ['driver_id']
+
+    def create(self, request):
+        return Response(self.serializer_class(DriverService.add_medical_exam(validated(self.serializer_class, request))).data, status=201)
