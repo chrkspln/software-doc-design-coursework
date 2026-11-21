@@ -1,0 +1,5 @@
+{% load static %}
+<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Вхід · Автопарк</title><link rel="stylesheet" href="{% static 'app.css' %}"></head>
+<body class="login-page"><main class="login-card"><div class="brand-mark">А</div><div class="eyebrow">АВТОПАРК ПІДПРИЄМСТВА</div><h1>З поверненням</h1><p class="muted">Увійдіть, щоб продовжити роботу.</p>
+{% if form.errors %}<div class="notice error" role="alert">Неправильний логін або пароль. Спробуйте ще раз.</div>{% endif %}
+<form method="post">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}"><label>Логін<input name="username" autocomplete="username" required autofocus></label><label>Пароль<input name="password" type="password" autocomplete="current-password" required></label><button class="primary wide" type="submit">Увійти в систему <span>→</span></button></form><p class="small muted">Доступ надає адміністратор підприємства.</p></main></body></html>
