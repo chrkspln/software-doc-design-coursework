@@ -231,3 +231,37 @@ async function maintenanceDetail(id) {
     `<p class="small muted" style="margin-top:18px">Поріг: ${date(plan.due_date)} / ${plan.due_odometer_km??'—'} км. Повторення: ${plan.repeat_days??'—'} днів / ${plan.repeat_km??'—'} км.</p>`);
 }
 
+document.addEventListener('click',async event=>{
+  const target=event.target.closest('[data-action]');if(!target)return;
+  const action=target.dataset.action,id=target.dataset.id,resource=state.page==='maintenance'?'maintenance-plans':state.page;
+  target.disabled=true;
+  try {
+    if(action==='close')modal.close();
+    if(action==='create')await editForm(resource);
+    if(action==='new-trip')await editForm('trips');
+    if(action==='edit')await editForm(resource,state.rows.find(r=>r.id===Number(id)));
+    if(action==='create-document')await editForm(state.documentTab);
+    if(action==='document-tab'){state.documentTab=id;await documents();}
+    if(action==='search')await listPage(resource,null,document.querySelector('#search').value);
+    if(action==='next'||action==='previous')await listPage(resource,state[action]);
+    if(action==='vehicle-detail')await detail('vehicles',id);
+    if(action==='driver-detail')await detail('drivers',id);
+    if(action==='trip-detail')await tripDetail(id);
+    if(action==='maintenance-detail')await maintenanceDetail(id);
+    if(action==='preflight'){
+      const data=await api(`trips/${id}/preflight/`);
+      showModal('Перевірка перед виїздом',data.blockers.map(s=>`<div class="notice error">${e(s)}</div>`).join('')+data.warnings.map(s=>`<div class="notice warning">${e(s)}</div>`).join('')+(!data.blockers.length?'<div class="notice">Виїзд дозволений. Попередження потребують уваги керівника.</div>':''));
+    }
+    if(action==='start-trip'||action==='start-maintenance'||action==='cancel-maintenance'){
+      const path=action==='start-trip'?`trips/${id}/start/`:`maintenance-plans/${id}/${action==='start-maintenance'?'start':'cancel'}/`;
+      const result=await api(path,{method:'POST',body:'{}'});await render();toast(['Операцію виконано.',...(result.warnings||[])].join('\n'));
+    }
+    if(action==='complete-trip')await editForm('',null,[['end_odometer_km','Кінцевий одометр, км','number']],'Повернення з рейсу',data=>api(`trips/${id}/complete/`,{method:'POST',body:JSON.stringify(data)}));
+    if(action==='cancel-trip')await editForm('',null,[['cancellation_reason','Причина скасування','textarea']],'Скасування рейсу',data=>api(`trips/${id}/cancel/`,{method:'POST',body:JSON.stringify(data)}));
+    if(action==='complete-maintenance')await editForm('',null,[['work_description','Виконані роботи','textarea'],['result_condition','Стан після ТО','select',['SERVICEABLE','NEEDS_REPAIR']],['amount','Вартість, грн','decimal',null,false]],'Завершення техобслуговування',data=>api(`maintenance-plans/${id}/complete/`,{method:'POST',body:JSON.stringify(data)}));
+    if(action==='link-account')await editForm('',null,[['user_id','Номер облікового запису з адміністрування','number']],'Прив’язка кабінету водія',data=>api(`drivers/${id}/link-account/`,{method:'POST',body:JSON.stringify(data)}));
+    if(action==='read'){await api(`notifications/${id}/read/`,{method:'POST',body:'{}'});await notifications();}
+    if(action==='archive'&&confirm('Архівувати автомобіль? Історію буде збережено.')){await api(`vehicles/${id}/archive/`,{method:'POST',body:'{}'});modal.close();await render();toast('Автомобіль архівовано.');}
+  }catch(err){toast(err.message);}finally{target.disabled=false;}
+});
+
