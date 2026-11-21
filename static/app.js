@@ -164,3 +164,8 @@ async function documents() {
   content.innerHTML=pageHeading('Документи та перевірки','Історія страхування, технічних перевірок і медоглядів.',button('create-document','＋ Додати запис','','primary'))+
     `<div class="tabs">${['insurance-policies','technical-inspections','medical-exams'].map(r=>button('document-tab',resourceTitles[r],r,r===resource?'active':'')).join('')}</div><section class="panel">${table(data.results,columns)}</section><p class="small muted">Показано останні ${data.results.length} із ${data.count} записів. Історичні документи зберігаються; поновлення додається новим записом.</p>`;
 }
+async function notifications() {
+  const rows=await all('notifications/');if(state.page!=='notifications')return;
+  content.innerHTML=pageHeading('Центр повідомлень','Нагадування про строки та стан документів.')+
+    `<section class="panel">${rows.length?rows.map(r=>`<article class="notification ${r.read_at?'read':''}"><div>${badge(r.severity_snapshot)}<p>${e(r.message)}</p><span class="small muted">${date(r.created_at)} · перевірено ${date(r.last_checked_at)} · ${r.is_active?'Проблема активна':'Вже не активне'}</span></div>${r.read_at?'<span class="small muted">Прочитано</span>':button('read','Прочитано',r.id)}</article>`).join(''):empty('У вас поки немає повідомлень.')}</section><p class="small muted">Прочитання повідомлення не усуває причину нагадування.</p>`;
+}
