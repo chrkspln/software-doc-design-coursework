@@ -238,3 +238,29 @@ class NotificationViewSet(ListViewSet):
             obj.read_at = timezone.now()
             obj.save(update_fields=['read_at'])
         return Response(self.serializer_class(obj).data)
+
+
+class MyTripViewSet(ListViewSet):
+    permission_classes = [IsFleetMember]
+    serializer_class = DriverTripSerializer
+    filter_fields = ['status']
+
+    def get_queryset(self):
+        driver = active_driver(self.request.user)
+        return Trip.objects.filter(driver=driver).select_related('vehicle') if driver else Trip.objects.none()
+
+
+class MeView(APIView):
+    permission_classes = [IsFleetMember]
+
+    def get(self, request):
+        driver = active_driver(request.user)
+        profile = None
+        if driver:
+            profile = {'id': driver.pk, 'full_name': driver.full_name, 'phone': driver.phone,
+                'license_number': driver.license_number, 'license_categories': driver.license_categories,
+                'license_issued_on': driver.license_issued_on, 'license_valid_until': driver.license_valid_until,
+                'experience_started_on': driver.experience_started_on,
+                'medical_exams': MedicalExamSerializer(driver.medical_exams.all(), many=True).data}
+        return Response({'username': request.user.username, 'role': 'MANAGER' if is_manager(request.user) else 'DRIVER',
+            'is_admin': request.user.is_superuser, 'driver': profile})
