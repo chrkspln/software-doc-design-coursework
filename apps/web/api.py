@@ -264,3 +264,17 @@ class MeView(APIView):
                 'medical_exams': MedicalExamSerializer(driver.medical_exams.all(), many=True).data}
         return Response({'username': request.user.username, 'role': 'MANAGER' if is_manager(request.user) else 'DRIVER',
             'is_admin': request.user.is_superuser, 'driver': profile})
+
+
+class DashboardView(APIView):
+    permission_classes = [IsFleetManager]
+
+    def get(self, request):
+        today = timezone.localdate()
+        return Response({'vehicles': Vehicle.objects.filter(archived_at__isnull=True).count(),
+            'drivers': Driver.objects.filter(is_active=True).count(), 'active_trips': Trip.objects.filter(status='IN_PROGRESS').count(),
+            'planned_trips': Trip.objects.filter(status='PLANNED').count(),
+            'monthly_expenses': Expense.objects.filter(incurred_on__range=(today.replace(day=1),today)).aggregate(total=Sum('amount'))['total'] or '0.00',
+            'active_reminders': Reminder.objects.filter(is_active=True).count(),
+            'unread': Notification.objects.filter(recipient=request.user, read_at__isnull=True).count(),
+            'latest_trips': TripSerializer(Trip.objects.select_related('vehicle','driver')[:5],many=True).data})
