@@ -152,3 +152,15 @@ async function overview() {
     `<div class="summary-banner"><div><h2>${data.active_reminders?'Потребують вашої уваги':'Автопарк під контролем'}</h2><p>${data.active_reminders} активних нагадувань · ${data.unread} непрочитаних повідомлень</p></div><a href="#notifications">Переглянути повідомлення →</a></div>`+
     `<div class="two-columns"><section class="panel"><div class="panel-title"><h2>Останні рейси</h2><a href="#trips">Усі рейси →</a></div>${table(data.latest_trips,tripColumns.filter(c=>!['Водій','Пробіг'].includes(c[0])))}</section><section class="panel"><div class="panel-title"><h2>Сьогодні у фокусі</h2></div><div class="panel-body"><div class="mini-stat">У дорозі<strong>${data.active_trips}</strong></div><div class="mini-stat">Заплановані рейси<strong>${data.planned_trips}</strong></div><div class="mini-stat">Нагадування<strong>${data.active_reminders}</strong></div><p class="small muted" style="margin-top:20px">Перед виїздом перевірте посвідчення водія, технічний стан і попередження щодо документів.</p><a href="#reports">Відкрити аналітику →</a></div></section></div>`;
 }
+async function documents() {
+  const resource=state.documentTab,data=await api(resource+'/');state.rows=data.results;
+  const isPolicy=resource==='insurance-policies',isMedical=resource==='medical-exams';
+  const vehicles=await all('vehicles/'),drivers=await all('drivers/');
+  if(state.page!=='documents')return;
+  const name=id=>(isMedical?drivers:vehicles).find(x=>x.id===id);
+  const columns=[['Автомобіль / водій',r=>{const obj=name(isMedical?r.driver:r.vehicle);return e(isMedical?obj?.full_name:obj?.display_name);}],
+    [isPolicy?'Поліс':'Результат',r=>isPolicy?`<strong>${e(r.policy_number)}</strong><div class="small muted">${e(r.insurer)}</div>`:badge(r.result)],
+    ['Дата',r=>date(r.valid_from||r.inspected_on||r.examined_on)],['Чинність до',r=>date(r.valid_until)],['Примітки',r=>e(r.notes||'—')]];
+  content.innerHTML=pageHeading('Документи та перевірки','Історія страхування, технічних перевірок і медоглядів.',button('create-document','＋ Додати запис','','primary'))+
+    `<div class="tabs">${['insurance-policies','technical-inspections','medical-exams'].map(r=>button('document-tab',resourceTitles[r],r,r===resource?'active':'')).join('')}</div><section class="panel">${table(data.results,columns)}</section><p class="small muted">Показано останні ${data.results.length} із ${data.count} записів. Історичні документи зберігаються; поновлення додається новим записом.</p>`;
+}
