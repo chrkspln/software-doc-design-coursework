@@ -265,3 +265,30 @@ document.addEventListener('click',async event=>{
   }catch(err){toast(err.message);}finally{target.disabled=false;}
 });
 
+const navManager=[['overview','◫','Огляд'],['vehicles','▱','Автомобілі'],['drivers','♧','Водії'],['trips','⇄','Рейси'],['maintenance','⚙','Техобслуговування'],['documents','▤','Документи'],['expenses','₴','Витрати'],['notifications','◷','Повідомлення'],['reports','▥','Звіти']];
+const navDriver=[['profile','○','Мій профіль'],['my/trips','⇄','Мої рейси'],['notifications','◷','Повідомлення']];
+async function render() {
+  state.page=location.hash.slice(1)||(state.me.role==='DRIVER'?'profile':'overview');
+  const nav=state.me.role==='DRIVER'?navDriver:navManager;
+  const selected=nav.find(n=>n[0]===state.page);
+  if(!selected){location.hash=nav[0][0];return;}
+  document.querySelector('#navigation').innerHTML=nav.map(([route,icon,title])=>`<a href="#${route}" class="${route===state.page?'active':''}"><span class="nav-icon">${icon}</span>${title}</a>`).join('')+(state.me.is_admin?'<a href="/admin/" target="_blank" rel="noopener"><span class="nav-icon">↗</span>Адміністрування</a>':'');
+  document.querySelector('#breadcrumb').textContent=selected[2];
+  document.title=selected[2]+' · Автопарк';
+  content.innerHTML='<p class="muted">Завантаження…</p>';
+  try {
+    if(state.page==='overview')await overview();
+    else if(state.page==='documents')await documents();
+    else if(state.page==='notifications')await notifications();
+    else if(state.page==='reports')await reports();
+    else if(state.page==='profile'){state.me=await api('me/');await profile();}
+    else await listPage(state.page==='maintenance'?'maintenance-plans':state.page);
+  }catch(err){content.innerHTML=`<div class="notice error">${e(err.message)}</div>`;}
+}
+window.addEventListener('hashchange',render);
+(async()=>{
+  try {state.me=await api('me/');document.querySelector('#user-label').textContent=`${state.me.username} · ${state.me.role==='DRIVER'?'Водій':'Керівник'}`;await render();}
+  catch(err){content.innerHTML=`<div class="notice error">${e(err.message)} <a href="/login/">Увійти повторно</a></div>`;}
+})();
+
+setInterval(()=>{if(state.me && state.page==='notifications' && document.visibilityState==='visible' && !modal.open) notifications().catch(()=>{});},30000);
