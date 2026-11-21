@@ -52,3 +52,28 @@ function showModal(title,html) {
 document.querySelector('#close-modal').onclick=()=>modal.close();
 modal.addEventListener('click',ev=>{if(ev.target===modal)modal.close();});
 
+function table(rows, columns, actions=null) {
+  if (!rows.length) return empty();
+  return `<div class="table-wrap"><table><thead><tr>${columns.map(c=>`<th>${e(c[0])}</th>`).join('')}${actions?'<th>Дії</th>':''}</tr></thead><tbody>${rows.map(r=>`<tr>${columns.map(c=>`<td>${c[1](r)}</td>`).join('')}${actions?`<td><div class="row-actions">${actions(r)}</div></td>`:''}</tr>`).join('')}</tbody></table></div>`;
+}
+const tripColumns = [
+ ['Маршрут',r=>`<strong>${e(r.route_origin)}</strong><span class="route-arrow">→</span>${e(r.route_destination)}`],
+ ['Автомобіль',r=>e(r.vehicle_name||r.vehicle)],['Водій',r=>e(r.driver_name||state.me.driver?.full_name||'')],
+ ['Плановий виїзд',r=>date(r.planned_start_at)],['Стан',r=>badge(r.status)],['Пробіг',r=>r.distance_km===null?'—':`${r.distance_km} км`],
+];
+const fields = {
+ vehicles:[['vin','VIN'],['registration_number','Державний номер'],['make','Марка'],['model','Модель'],['manufacture_year','Рік випуску','number'],['required_license_category','Категорія посвідчення'],['odometer_km','Початковий одометр, км','number'],['activated_at','Дата початку обліку','datetime-local'],['technical_condition','Технічний стан','select',['SERVICEABLE','NEEDS_REPAIR']]],
+ drivers:[['full_name','ПІБ'],['phone','Телефон','text',null,false],['license_number','Номер посвідчення','text',null,false],['license_categories','Категорії через кому','csv',null,false],['license_issued_on','Дата видачі посвідчення','date',null,false],['license_valid_until','Посвідчення чинне до','date',null,false],['experience_started_on','Початок водійського стажу','date'],['is_active','Активний працівник','select',[['true','Так'],['false','Ні']]]],
+ trips:[['vehicle','Автомобіль','vehicle'],['driver','Водій','driver'],['route_origin','Пункт відправлення'],['route_destination','Пункт призначення'],['planned_start_at','Плановий виїзд','datetime-local'],['planned_end_at','Планове повернення','datetime-local'],['route_description','Опис маршруту','textarea',null,false]],
+ 'maintenance-plans':[['vehicle','Автомобіль','vehicle'],['title','Назва робіт'],['due_date','Виконати до','date',null,false],['due_odometer_km','Поріг одометра, км','number',null,false],['repeat_days','Повторення через днів','number',null,false],['repeat_km','Повторення через км','number',null,false]],
+ 'insurance-policies':[['vehicle','Автомобіль','vehicle'],['policy_number','Номер полісу'],['insurer','Страховик'],['valid_from','Початок чинності','date'],['valid_until','Чинний до','date'],['amount','Вартість полісу, грн','decimal',null,false]],
+ 'technical-inspections':[['vehicle','Автомобіль','vehicle'],['inspected_on','Дата перевірки','date'],['valid_until','Чинна до','date'],['result','Результат','select',['PASSED','FAILED']],['notes','Примітки','textarea',null,false]],
+ 'medical-exams':[['driver','Водій','driver'],['examined_on','Дата огляду','date'],['valid_until','Чинний до','date'],['result','Результат','select',['FIT','UNFIT']],['notes','Примітки','textarea',null,false]],
+ expenses:[['vehicle','Автомобіль','vehicle'],['category','Категорія','select',['FUEL','REPAIR','INSURANCE']],['amount','Сума, грн','decimal'],['incurred_on','Дата витрати','date'],['fuel_liters','Пальне, літрів','decimal',null,false],['description','Опис','textarea',null,false]],
+};
+const resourceTitles={vehicles:'Автомобілі',drivers:'Водії',trips:'Рейси','maintenance-plans':'Технічне обслуговування','insurance-policies':'Страхові поліси','technical-inspections':'Технічні перевірки','medical-exams':'Медогляди',expenses:'Витрати'};
+
+function localInput(value) {
+  const fmt=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Kyiv',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+  return fmt.format(new Date(value)).replace(' ','T');
+}
