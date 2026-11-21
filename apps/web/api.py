@@ -217,3 +217,24 @@ class ExpenseViewSet(ListViewSet):
 
     def create(self, request):
         return Response(self.serializer_class(ExpenseService.record(validated(self.serializer_class, request), request.user)).data, status=201)
+
+
+class ReminderViewSet(ListViewSet):
+    queryset = Reminder.objects.filter(is_active=True)
+    serializer_class = ReminderSerializer
+
+
+class NotificationViewSet(ListViewSet):
+    permission_classes = [IsFleetMember]
+    serializer_class = NotificationSerializer
+
+    def get_queryset(self):
+        return Notification.objects.filter(recipient=self.request.user).select_related('reminder')
+
+    @action(detail=True, methods=['post'])
+    def read(self, request, pk=None):
+        obj = self.get_object()
+        if obj.read_at is None:
+            obj.read_at = timezone.now()
+            obj.save(update_fields=['read_at'])
+        return Response(self.serializer_class(obj).data)
