@@ -224,3 +224,10 @@ async function tripDetail(id) {
     ['Пробіг, км',r.distance_km],['Опис',r.route_description||'—'],['Причина скасування',r.cancellation_reason||'—']];
   showModal('Картка рейсу',badge(r.status)+`<dl class="profile-grid" style="margin-top:20px">${entries.map(([k,v])=>`<div><dt>${e(k)}</dt><dd>${e(v??'—')}</dd></div>`).join('')}</dl>`);
 }
+async function maintenanceDetail(id) {
+  const plan=await api(`maintenance-plans/${id}/`),records=await all(`maintenance-records/?plan_id=${id}`);
+  showModal('Картка техобслуговування',`<h3>${e(plan.title)}</h3>${badge(plan.status).replace('У рейсі','Виконується')}<p class="muted" style="margin-top:16px">${e(plan.vehicle_name)}</p>`+
+    table(records,[['Виконано',r=>date(r.performed_at)],['Одометр',r=>e(r.odometer_km)+' км'],['Роботи',r=>e(r.work_description)],['Результат',r=>badge(r.result_condition)]])+
+    `<p class="small muted" style="margin-top:18px">Поріг: ${date(plan.due_date)} / ${plan.due_odometer_km??'—'} км. Повторення: ${plan.repeat_days??'—'} днів / ${plan.repeat_km??'—'} км.</p>`);
+}
+
