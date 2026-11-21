@@ -119,3 +119,29 @@ function kyivOffset(local) {
   return zone==='GMT'?'+00:00':zone.replace('GMT','');
 }
 
+async function listPage(resource, path=null, search='') {
+  const data=await api(path||resource+'/?search='+encodeURIComponent(search));
+  if(state.page!==(resource==='maintenance-plans'?'maintenance':resource))return;
+  state.rows=data.results;state.next=data.next;state.previous=data.previous;
+  let columns,actions;
+  if(resource==='vehicles') {
+    columns=[['Автомобіль',r=>`<strong>${e(r.make)} ${e(r.model)}</strong><div class="small muted">${e(r.registration_number)}</div>`],['VIN',r=>e(r.vin)],['Рік',r=>e(r.manufacture_year)],['Одометр',r=>`${r.odometer_km.toLocaleString('uk-UA')} км`],['Техстан',r=>r.archived_at?badge('Архівний'):badge(r.technical_condition)]];
+    actions=r=>button('vehicle-detail','Картка',r.id)+(!r.archived_at?button('edit','Редагувати',r.id):'');
+  } else if(resource==='drivers') {
+    columns=[['Водій',r=>`<strong>${e(r.full_name)}</strong><div class="small muted">${e(r.phone)}</div>`],['Посвідчення',r=>e(r.license_number||'Не додано')],['Категорії',r=>e(r.license_categories.join(', '))],['Чинне до',r=>date(r.license_valid_until)],['Стан',r=>badge(r.is_active?'Активний':'Неактивний')]];
+    actions=r=>button('driver-detail','Картка',r.id)+button('edit','Редагувати',r.id);
+  } else if(resource==='trips') {
+    columns=tripColumns;
+    actions=r=>button('trip-detail','Картка',r.id)+(r.status==='PLANNED'?button('preflight','Перевірити',r.id)+button('start-trip','Виїзд',r.id)+button('edit','Змінити',r.id)+button('cancel-trip','×',r.id):r.status==='IN_PROGRESS'?button('complete-trip','Повернення',r.id):'');
+  } else if(resource==='maintenance-plans') {
+    columns=[['Роботи',r=>`<strong>${e(r.title)}</strong>`],['Автомобіль',r=>e(r.vehicle_name)],['Виконати до',r=>date(r.due_date)],['Одометр',r=>r.due_odometer_km===null?'—':`${r.due_odometer_km} км`],['Стан',r=>badge(r.status).replace('У рейсі','Виконується')]];
+    actions=r=>button('maintenance-detail','Картка',r.id)+(r.status==='PLANNED'?button('start-maintenance','Почати',r.id)+button('edit','Змінити',r.id)+button('cancel-maintenance','×',r.id):r.status==='IN_PROGRESS'?button('complete-maintenance','Завершити',r.id):'');
+  } else if(resource==='expenses') {
+    columns=[['Дата',r=>date(r.incurred_on)],['Автомобіль',r=>e(r.vehicle_name)],['Категорія',r=>e(labels[r.category])],['Опис',r=>e(r.description||'—')],['Сума',r=>`<strong>${money(r.amount)}</strong>`]];
+  } else if(resource==='my/trips') {
+    columns=tripColumns.filter(c=>c[0]!=='Водій');
+  }
+  const driverView=resource==='my/trips';
+  content.innerHTML=pageHeading(driverView?'Мої рейси':resourceTitles[resource],driverView?'Призначення та історія ваших поїздок.':'Актуальні записи та історія автопарку.',driverView?'':button('create','＋ Додати запис','','primary'))+
+    `<div class="toolbar">${['vehicles','drivers','trips'].includes(resource)?`<label class="search">Пошук<input id="search" value="${e(search)}" placeholder="Знайти запис…"></label>${button('search','Знайти')}`:''}<span class="small muted">Записів: ${data.count}</span></div><section class="panel">${table(data.results,columns,actions)}<div class="pagination"><span>${data.results.length} із ${data.count}</span><div>${state.previous?button('previous','← Назад'):''} ${state.next?button('next','Далі →'):''}</div></div></section>`;
+}
