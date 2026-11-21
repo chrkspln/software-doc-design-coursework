@@ -278,3 +278,14 @@ class DashboardView(APIView):
             'active_reminders': Reminder.objects.filter(is_active=True).count(),
             'unread': Notification.objects.filter(recipient=request.user, read_at__isnull=True).count(),
             'latest_trips': TripSerializer(Trip.objects.select_related('vehicle','driver')[:5],many=True).data})
+
+
+class ReportView(APIView):
+    permission_classes = [IsFleetManager]
+
+    def get(self, request, report_type):
+        report = {'utilization': UtilizationReport, 'expenses': ExpenseReport, 'usage': UsageReport}.get(report_type)
+        if report is None:
+            from django.http import Http404
+            raise Http404
+        return Response(report().generate(request.query_params))
