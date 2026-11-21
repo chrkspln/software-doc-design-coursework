@@ -199,3 +199,20 @@ async function reports() {
   form.requestSubmit();
 }
 
+async function detail(kind,id) {
+  const r=await api(`${kind}/${id}/`),isVehicle=kind==='vehicles';
+  const trips=await all(`trips/?${isVehicle?'vehicle':'driver'}_id=${id}`);
+  let html=`<div class="profile-grid">${Object.entries(isVehicle?{VIN:r.vin,'Державний номер':r.registration_number,'Одометр':r.odometer_km+' км','Технічний стан':labels[r.technical_condition]}:{'Посвідчення':r.license_number||'Відсутнє','Категорії':r.license_categories.join(', '),'Чинне до':date(r.license_valid_until),'Телефон':r.phone}).map(([k,v])=>`<div><span class="small muted">${e(k)}</span><p>${e(v)}</p></div>`).join('')}</div><h3>Історія рейсів</h3>${table(trips,tripColumns.filter(c=>c[0]!== (isVehicle?'Автомобіль':'Водій')))}`;
+  if(isVehicle){
+    const expenses=await all(`expenses/?vehicle_id=${id}`),maintenance=await all(`maintenance-plans/?vehicle_id=${id}`),policies=await all(`insurance-policies/?vehicle_id=${id}`),inspections=await all(`technical-inspections/?vehicle_id=${id}`);
+    html+=`<h3 style="margin-top:25px">Техобслуговування</h3>${table(maintenance,[['Роботи',r=>e(r.title)],['Дата',r=>date(r.due_date)],['Стан',r=>badge(r.status)]])}<h3 style="margin-top:25px">Витрати</h3>${table(expenses,[['Дата',r=>date(r.incurred_on)],['Категорія',r=>e(labels[r.category])],['Сума',r=>money(r.amount)]])}<h3 style="margin-top:25px">Поліси</h3>${table(policies,[['Номер',r=>e(r.policy_number)],['Чинний до',r=>date(r.valid_until)]])}<h3 style="margin-top:25px">Технічні перевірки</h3>${table(inspections,[['Дата',r=>date(r.inspected_on)],['Результат',r=>badge(r.result)],['Чинна до',r=>date(r.valid_until)]])}`;
+    if(!r.archived_at)html+=`<div class="form-actions">${button('archive','Архівувати автомобіль',id,'danger')}</div>`;
+  }else{
+    const exams=await all(`medical-exams/?driver_id=${id}`);
+    html+=`<h3 style="margin-top:25px">Медогляди</h3>${table(exams,[['Дата',r=>date(r.examined_on)],['Чинний до',r=>date(r.valid_until)],['Результат',r=>badge(r.result)]])}`;
+    if(state.me.is_admin)html+=`<div class="form-actions">${button('link-account','Прив’язати обліковий запис',id)}</div>`;
+  }
+  showModal(isVehicle?r.display_name:r.full_name,html);
+}
+
+
