@@ -175,3 +175,27 @@ async function profile() {
   content.innerHTML=pageHeading('Мій профіль','Ваші облікові дані та документи.')+`<section class="panel"><div class="panel-body"><div class="profile-name">${e(d.full_name)}</div><dl class="profile-grid">${[['Телефон',d.phone],['Посвідчення',d.license_number],['Категорії',d.license_categories.join(', ')],['Чинне до',date(d.license_valid_until)],['Початок стажу',date(d.experience_started_on)],['Обліковий запис',state.me.username]].map(([label,val])=>`<div><dt>${label}</dt><dd>${e(val||'Не додано')}</dd></div>`).join('')}</dl></div></section><section class="panel"><div class="panel-title"><h2>Медогляди</h2></div>${table(d.medical_exams,[['Дата',r=>date(r.examined_on)],['Чинність до',r=>date(r.valid_until)],['Результат',r=>badge(r.result)]])}</section><p class="muted small">Для зміни документів зверніться до керівника автопарку.</p>`;
 }
 const columnNames={vehicle_id:'Авто №',vehicle:'Автомобіль',driver:'Водій',trip_id:'Рейс №',category:'Категорія',amount:'Сума, грн',currency:'Валюта',busy_hours:'Фактичні години',calendar_hours:'Календарні години',utilization_percent:'Завантаженість, %',planned_hours:'Планові години',distance_km:'Пробіг, км',duration_hours:'Тривалість, год'};
+async function reports() {
+  const vehicles=await all('vehicles/'),drivers=await all('drivers/');
+  if(state.page!=='reports')return;
+  const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Kyiv'});
+  content.innerHTML=pageHeading('Звіти й аналітика','Завантаженість, витрати та використання транспорту.')+
+    `<form id="report-form" class="toolbar"><label>Звіт<select name="type"><option value="utilization">Завантаженість</option><option value="expenses">Витрати</option><option value="usage">Використання</option></select></label><label>Від<input type="date" name="from" value="${today.slice(0,8)}01" required></label><label>До<input type="date" name="to" value="${today}" required></label><label>Автомобіль<select name="vehicle_id"><option value="">Усі автомобілі</option>${vehicles.map(v=>`<option value="${v.id}">${e(v.display_name)}</option>`).join('')}</select></label><label id="driver-filter" hidden>Водій<select name="driver_id"><option value="">Усі водії</option>${drivers.map(d=>`<option value="${d.id}">${e(d.full_name)}</option>`).join('')}</select></label><button type="submit" class="primary">Побудувати звіт</button></form><div id="report-result"></div>`;
+  const form=document.querySelector('#report-form');
+  form.elements.type.onchange=()=>document.querySelector('#driver-filter').hidden=form.elements.type.value!=='usage';
+  form.onsubmit=async ev=>{
+    ev.preventDefault();const node=document.querySelector('#report-result');node.innerHTML='<p class="muted">Обчислення…</p>';
+    try {
+      const values=new FormData(form),kind=values.get('type');values.delete('type');if(kind!=='usage')values.delete('driver_id');
+      const data=await api(`reports/${kind}/?`+new URLSearchParams(values));
+      const totals=Object.entries(data.totals).filter(([,v])=>v===null||typeof v!=='object').filter(([k])=>k!=='currency');
+      const names={busy_hours:'Фактичні години',calendar_hours:'Календарні години',utilization_percent:'Завантаженість, %',amount:'Витрати, грн',completed_trip_count:'Завершених рейсів',total_distance_km:'Пробіг, км',total_completed_duration_hours:'Тривалість, год',average_distance_km:'Середній пробіг, км'};
+      node.innerHTML=`<section class="panel"><div class="panel-body"><div class="report-totals">${totals.map(([k,v])=>`<div><small>${e(names[k]||k)}</small><strong>${v===null?'—':e(v)}</strong></div>`).join('')}</div><p class="definition">${e(data.definition)}</p><p class="small muted" style="margin:12px 0 0">Станом на ${date(data.as_of)}</p></div>${table(data.rows,data.columns.map(key=>[columnNames[key]||key,r=>r[key]===null?'—':e(labels[r[key]]||r[key])]))}</section>`+
+        (data.totals.by_month?`<section class="panel"><div class="panel-title"><h2>Витрати за місяцями</h2></div>${table(Object.entries(data.totals.by_month).map(([month,amount])=>({month,amount})),[['Місяць',r=>e(r.month)],['Сума',r=>money(r.amount)]])}</section>`:'')+
+        (data.totals.other_status_counts?`<p class="muted small">Інші стани за плановим виїздом: ${Object.entries(data.totals.other_status_counts).map(([k,v])=>`${e(labels[k])}: ${v}`).join(' · ')||'немає'}</p>`:'');
+      for(const group of ['vehicle','driver'])if(data['by_'+group])node.innerHTML+=`<section class="panel"><div class="panel-title"><h2>${group==='vehicle'?'За автомобілями':'За водіями'}</h2></div>${table(data['by_'+group],[['Назва',r=>e(r.name)],['Рейсів',r=>e(r.trip_count)],['Пробіг, км',r=>e(r.distance_km)],['Тривалість, год',r=>e(r.duration_hours)]])}</section>`;
+    }catch(err){node.innerHTML=`<div class="notice error">${e(err.message)}</div>`;}
+  };
+  form.requestSubmit();
+}
+
