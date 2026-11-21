@@ -216,3 +216,11 @@ async function detail(kind,id) {
 }
 
 
+async function tripDetail(id) {
+  const r=await api(`trips/${id}/`);
+  const entries=[['Автомобіль',r.vehicle_name],['Водій',r.driver_name],['Маршрут',r.route_origin+' → '+r.route_destination],
+    ['Плановий виїзд',date(r.planned_start_at)],['Планове повернення',date(r.planned_end_at)],['Фактичний виїзд',date(r.actual_start_at)],
+    ['Фактичне повернення',date(r.actual_end_at)],['Початковий одометр',r.start_odometer_km],['Кінцевий одометр',r.end_odometer_km],
+    ['Пробіг, км',r.distance_km],['Опис',r.route_description||'—'],['Причина скасування',r.cancellation_reason||'—']];
+  showModal('Картка рейсу',badge(r.status)+`<dl class="profile-grid" style="margin-top:20px">${entries.map(([k,v])=>`<div><dt>${e(k)}</dt><dd>${e(v??'—')}</dd></div>`).join('')}</dl>`);
+}
