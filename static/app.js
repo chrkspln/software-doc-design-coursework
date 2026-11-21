@@ -77,3 +77,45 @@ function localInput(value) {
   const fmt=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Kyiv',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
   return fmt.format(new Date(value)).replace(' ','T');
 }
+async function editForm(resource, instance=null, custom=null, customTitle=null, submit=null) {
+  let schema=(custom||fields[resource]).filter(f=>!instance || !(['odometer_km','activated_at'].includes(f[0])&&resource==='vehicles') && !(f[0]==='vehicle'&&resource==='maintenance-plans'));
+  const lookups={};
+  for (const type of ['vehicle','driver']) {
+    if(schema.some(f=>f[2]===type))lookups[type]=(await all(type==='vehicle'?'vehicles/':'drivers/')).filter(r=>type==='vehicle'?!r.archived_at:r.is_active);
+  }
+  const html = schema.map(([key,label,type='text',choices=null,required=true])=>{
+    let value=instance?.[key] ?? ({activated_at:new Date().toISOString(),incurred_on:new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Kyiv'}),required_license_category:'B',technical_condition:'SERVICEABLE',is_active:true,odometer_km:0}[key] ?? '');
+    if(type==='datetime-local'&&value)value=localInput(value);
+    if(type==='csv'&&Array.isArray(value))value=value.join(', ');
+    let input;
+    if(['vehicle','driver'].includes(type))choices=lookups[type].map(r=>[r.id,type==='vehicle'?r.display_name:r.full_name]);
+    if(choices)input=`<select name="${key}" ${required?'required':''}>${!required?'<option value="">—</option>':''}${choices.map(choice=>{const [id,title]=Array.isArray(choice)?choice:[choice,labels[choice]||choice];return `<option value="${e(id)}" ${String(value)===String(id)?'selected':''}>${e(title)}</option>`;}).join('')}</select>`;
+    else if(type==='textarea')input=`<textarea name="${key}" ${required?'required':''}>${e(value)}</textarea>`;
+    else input=`<input name="${key}" type="${['number','decimal'].includes(type)?'number':type==='csv'?'text':type}" value="${e(value)}" ${required?'required':''} ${['number','decimal'].includes(type)?`min="${type==='decimal'?'0.01':'0'}" step="${type==='decimal'?'0.01':'1'}"`:''}>`;
+    return `<label class="${type==='textarea'?'full':''}">${e(label)}${required?'':' <span class="muted">(необов’язково)</span>'}${input}</label>`;
+  }).join('');
+  showModal(customTitle||`${instance?'Редагувати':'Додати'} · ${resourceTitles[resource]}`,`<form id="entry-form"><div class="form-grid">${html}</div><div id="form-errors" role="alert"></div><div class="form-actions">${button('close','Скасувати')}<button class="primary" type="submit">Зберегти</button></div></form>`);
+  document.querySelector('#entry-form').onsubmit=async ev=>{
+    ev.preventDefault();const form=ev.target,save=form.querySelector('[type=submit]');save.disabled=true;
+    try {
+      const values=Object.fromEntries(new FormData(form));
+      for(const [key,,type='text',,required=true] of schema) {
+        if(values[key]===''&&!required){if(instance)values[key]=['date','number','decimal'].includes(type)||key==='license_number'?null:(type==='csv'?[]:'');else delete values[key];continue;}
+        if(type==='datetime-local')values[key]=values[key]+':00'+kyivOffset(values[key]);
+        if(['number','vehicle','driver'].includes(type))values[key]=Number(values[key]);
+        if(type==='csv')values[key]=values[key].split(',').map(s=>s.trim().toUpperCase()).filter(Boolean);
+        if(key==='is_active')values[key]=values[key]==='true';
+      }
+      const result=submit?await submit(values):await api(resource+'/'+(instance?instance.id+'/':''),{method:instance?'PATCH':'POST',body:JSON.stringify(values)});
+      modal.close();await render();toast(['Зміни збережено.',...(result?.warnings||[])].join('\n'));
+    } catch(err) {document.querySelector('#form-errors').innerHTML=`<div class="notice error">${e(err.message)}</div>`;}
+    finally{save.disabled=false;}
+  };
+}
+function kyivOffset(local) {
+  // Find the Kyiv offset for this calendar date, independently of browser timezone.
+  const probe=new Date(local+'Z');
+  const zone=new Intl.DateTimeFormat('en-US',{timeZone:'Europe/Kyiv',timeZoneName:'longOffset'}).formatToParts(probe).find(p=>p.type==='timeZoneName').value;
+  return zone==='GMT'?'+00:00':zone.replace('GMT','');
+}
+
