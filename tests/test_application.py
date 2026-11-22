@@ -303,3 +303,37 @@ class ApplicationTests(Fixtures, TestCase):
     def test_driver_account_link_requires_admin(self):
         response=self.client.post(f'/api/v1/drivers/{self.driver2.pk}/link-account/',{'user_id':self.user.pk},format='json')
         self.assertEqual(response.status_code,403)
+
+
+@override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'])
+class ConcurrencyTests(Fixtures, TransactionTestCase):
+    def run_parallel(self, funcs):
+        barrier=Barrier(len(funcs))
+        def work(fn):
+            connections.close_all()
+            try:
+                barrier.wait(timeout=5)
+                fn()
+                return 'ok'
+            except (Conflict,IntegrityError):return 'conflict'
+            finally:connections.close_all()
+        with ThreadPoolExecutor(max_workers=len(funcs)) as pool:
+            return list(pool.map(work,funcs))
+
+    def test_two_simultaneous_reservations_only_one_succeeds(self):
+        result=self.run_parallel([self.planned,self.planned])
+        self.assertEqual(sorted(result),['conflict','ok'])
+        self.assertEqual(Trip.objects.count(),1)
+
+    def test_trip_and_maintenance_cannot_start_together(self):
+        trip=self.planned()
+        plan=MaintenancePlan.objects.create(vehicle=self.vehicle,title='ТО',due_date=self.today)
+        result=self.run_parallel([lambda:TripService.start(trip.pk),lambda:MaintenanceService.start(plan.pk)])
+        self.assertEqual(sorted(result),['conflict','ok'])
+
+    def test_concurrent_reminder_checks_do_not_duplicate(self):
+        self.driver.license_valid_until=self.today;self.driver.save()
+        result=self.run_parallel([ReminderService.check_all,ReminderService.check_all])
+        self.assertEqual(result,['ok','ok'])
+        self.assertEqual(Reminder.objects.filter(driver=self.driver).count(),1)
+        self.assertEqual(Notification.objects.count(),2)
