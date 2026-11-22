@@ -264,3 +264,42 @@ class ApplicationTests(Fixtures, TestCase):
         result=UsageReport().generate({'from':str(self.today-timedelta(days=1)),'to':str(self.today)})
         self.assertEqual(result['totals']['total_distance_km'],200)
         self.assertEqual(result['totals']['average_distance_km'],100)
+
+    def test_get_requests_do_not_create_notifications(self):
+        count=Notification.objects.count()
+        for path in ['dashboard','notifications','reminders']:
+            self.assertEqual(self.client.get('/api/v1/'+path+'/').status_code,200)
+        self.assertEqual(Notification.objects.count(),count)
+
+    def test_after_commit_reminder_failure_does_not_undo_trip(self):
+        trip=self.planned()
+        def broken_callback():
+            raise RuntimeError('test callback failure')
+        with patch('apps.reminders.services.ReminderService.check_all',new=broken_callback):
+            with self.assertLogs('django.test',level='ERROR'):
+                with self.captureOnCommitCallbacks(execute=True):
+                    TripService.start(trip.pk,self.now-timedelta(hours=1))
+        trip.refresh_from_db();self.assertEqual(trip.status,'IN_PROGRESS')
+
+    def test_preflight_get_does_not_modify_trip(self):
+        trip=self.planned();before=trip.updated_at
+        response=self.client.get(f'/api/v1/trips/{trip.pk}/preflight/')
+        self.assertEqual(response.status_code,200)
+        self.assertIn('blockers',response.data)
+        trip.refresh_from_db();self.assertEqual(trip.updated_at,before)
+
+    def test_reports_validate_dates_and_driver_filter(self):
+        for params in ['from=bad&to=2026-01-01','from=2026-02-01&to=2026-01-01',
+                       'from=2026-01-01&to=2026-01-02&driver_id=1']:
+            self.assertEqual(self.client.get('/api/v1/reports/utilization/?'+params).status_code,400)
+
+    def test_new_recipient_gets_current_reminder_once(self):
+        self.driver.license_valid_until=self.today;self.driver.save();ReminderService.check_all()
+        new=User.objects.create_user('new-manager')
+        new.groups.add(Group.objects.get(name='MANAGER'))
+        ReminderService.check_all();ReminderService.check_all()
+        self.assertEqual(Notification.objects.filter(recipient=new).count(),1)
+
+    def test_driver_account_link_requires_admin(self):
+        response=self.client.post(f'/api/v1/drivers/{self.driver2.pk}/link-account/',{'user_id':self.user.pk},format='json')
+        self.assertEqual(response.status_code,403)
