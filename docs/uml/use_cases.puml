@@ -1,0 +1,52 @@
+@startuml
+title Система управління автопарком — прецеденти базової версії
+left to right direction
+skinparam defaultFontName DejaVu Sans
+actor "Керівник / диспетчер" as Manager
+actor "Адміністратор" as Admin
+actor "Планувальник задач" as Scheduler
+actor "Водій" as DriverActor
+Admin --|> Manager
+rectangle "Система управління автопарком" {
+  usecase "UC1 Вести автомобілі" as UC1
+  usecase "UC2 Вести водіїв і медогляди" as UC2
+  usecase "UC3 Планувати рейс" as UC3
+  usecase "UC4 Почати рейс" as UC4
+  usecase "UC5 Завершити рейс" as UC5
+  usecase "UC6 Скасувати рейс" as UC6
+  usecase "UC7 Планувати / виконувати ТО" as UC7
+  usecase "UC8 Вести поліси та перевірки" as UC8
+  usecase "UC9 Реєструвати витрати" as UC9
+  usecase "UC10 Переглянути нагадування" as UC10
+  usecase "UC11 Побудувати звіт" as UC11
+  usecase "UC12 Вести користувачів і ролі" as UC12
+  usecase "UC13 Перерахувати нагадування" as UC13
+  usecase "UC14 Власний профіль" as UC14
+  usecase "UC15 Призначені мені рейси" as UC15
+  usecase "UC16 Власні повідомлення" as UC16
+}
+Manager -- UC1
+Manager -- UC2
+Manager -- UC3
+Manager -- UC4
+Manager -- UC5
+Manager -- UC6
+Manager -- UC7
+Manager -- UC8
+Manager -- UC9
+Manager -- UC10
+Manager -- UC11
+Admin -- UC12
+Scheduler -- UC13
+DriverActor -- UC14
+DriverActor -- UC15
+DriverActor -- UC16
+note bottom of UC13
+  Запуск після commit і періодично.
+  GET не виконує перерахунок.
+end note
+note bottom of DriverActor
+  Лише власні дані через User–Driver.
+  Рейси змінює керівник.
+end note
+@enduml
