@@ -130,3 +130,38 @@ class ApplicationTests(Fixtures, TestCase):
     def test_bad_technical_condition_blocks(self):
         trip=self.planned();self.vehicle.technical_condition='NEEDS_REPAIR';self.vehicle.save()
         with self.assertRaises(Conflict):TripService.start(trip.pk)
+
+    def test_overlap_denied_and_adjacent_allowed(self):
+        trip=self.planned()
+        with self.assertRaises(Conflict):self.planned()
+        next_trip=self.planned(start=trip.planned_end_at,end=trip.planned_end_at+timedelta(hours=2))
+        self.assertEqual(next_trip.status,'PLANNED')
+
+    def test_database_rejects_overlap_even_without_service(self):
+        trip=self.planned()
+        with self.assertRaises(IntegrityError),transaction.atomic():
+            Trip.objects.create(vehicle=self.vehicle,driver=self.driver2,created_by=self.manager,
+                route_origin='А',route_destination='Б',planned_start_at=trip.planned_start_at,planned_end_at=trip.planned_end_at)
+
+    def test_overrun_active_trip_blocks_later_trip(self):
+        earlier=self.planned(start=self.now-timedelta(hours=4),end=self.now-timedelta(hours=1))
+        TripService.start(earlier.pk,self.now-timedelta(hours=4))
+        later=self.planned(start=self.now,end=self.now+timedelta(hours=1))
+        with self.assertRaises(Conflict):TripService.start(later.pk)
+
+    def test_trip_completion_updates_odometer_once(self):
+        trip=self.planned();TripService.start(trip.pk,self.now-timedelta(hours=2))
+        with self.assertRaises(ValidationError):TripService.complete(trip.pk,9999)
+        completed=TripService.complete(trip.pk,10120)
+        self.assertEqual(completed.distance_km,120)
+        with self.assertRaises(Conflict):TripService.complete(trip.pk,10240)
+        self.vehicle.refresh_from_db();self.assertEqual(self.vehicle.odometer_km,10120)
+
+    def test_future_actual_times_rejected(self):
+        trip=self.planned()
+        with self.assertRaises(ValidationError):TripService.start(trip.pk,self.now+timedelta(hours=1))
+
+    def test_cancel_preserves_history_and_releases_reservation(self):
+        trip=self.planned();TripService.cancel(trip.pk,'Зміна плану')
+        self.assertEqual(self.planned().status,'PLANNED')
+        trip.refresh_from_db();self.assertEqual(trip.status,'CANCELLED')
