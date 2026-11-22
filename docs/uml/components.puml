@@ -1,0 +1,30 @@
+@startuml
+title Компоненти модульного моноліту
+skinparam defaultFontName DejaVu Sans
+component "HTML/JS UI\nКерівник / водій" as UI
+component "Django admin\nUsers / Groups" as Admin
+component "Compose scheduler\ncheck_reminders" as Cron
+package "Один Django backend" {
+  component "REST API\nViewSets / serializers / permissions" as API
+  component "Trip / Fleet / Driver services" as Operations
+  component "Maintenance / Compliance / Expense services" as Records
+  component "ReminderService + DueStrategy" as Reminders
+  component "BaseReport + конкретні звіти" as Reports
+  component "Django ORM / selectors" as ORM
+}
+database "PostgreSQL" as DB
+UI --> API : JSON / session / CSRF
+API --> Operations
+API --> Records
+API --> Reminders : read
+API --> Reports
+Operations --> Reminders : after commit
+Records --> Reminders : after commit
+Cron --> Reminders : periodic check
+Operations --> ORM
+Records --> ORM
+Reminders --> ORM
+Reports --> ORM
+Admin --> ORM : лише accounts
+ORM --> DB
+@enduml
