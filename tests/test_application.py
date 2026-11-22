@@ -52,3 +52,48 @@ class Fixtures:
             route_origin='Львів',route_destination='Стрий',planned_start_at=start,planned_end_at=end,
             actual_start_at=start,actual_end_at=end,start_odometer_km=10000,end_odometer_km=10000+distance,
             status='COMPLETED',created_by=self.manager)
+
+
+@override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'])
+class ApplicationTests(Fixtures, TestCase):
+    def test_anonymous_api_denied(self):
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get('/api/v1/vehicles/').status_code,403)
+
+    def test_login_and_real_csrf_protection(self):
+        client=APIClient(enforce_csrf_checks=True)
+        response=client.get('/login/')
+        self.assertContains(response,'csrfmiddlewaretoken')
+        token=client.cookies['csrftoken'].value
+        response=client.post('/login/',{'username':'manager','password':'Password27!','csrfmiddlewaretoken':token})
+        self.assertEqual(response.status_code,302)
+        trip=self.planned()
+        self.assertEqual(client.post(f'/api/v1/trips/{trip.pk}/start/',{},format='json').status_code,403)
+        token=client.cookies['csrftoken'].value
+        self.assertEqual(client.post(f'/api/v1/trips/{trip.pk}/start/',{},format='json',HTTP_X_CSRFTOKEN=token).status_code,200)
+
+    def test_driver_only_own_trips_and_profile(self):
+        own=self.planned()
+        other=self.planned(self.vehicle2,self.driver2)
+        self.client.force_authenticate(self.user)
+        response=self.client.get(f'/api/v1/my/trips/?driver_id={self.driver2.pk}')
+        self.assertEqual([r['id'] for r in response.data['results']],[own.pk])
+        self.assertNotIn('created_by',response.data['results'][0])
+        self.assertEqual(self.client.get(f'/api/v1/my/trips/{other.pk}/').status_code,404)
+        for path in ['vehicles','drivers','medical-exams','trips','expenses','reminders','reports/utilization']:
+            self.assertEqual(self.client.get('/api/v1/'+path+'/').status_code,403,path)
+        self.assertEqual(self.client.post(f'/api/v1/trips/{own.pk}/start/',{},format='json').status_code,403)
+        self.assertEqual(self.client.get('/api/v1/me/').data['driver']['id'],self.driver.pk)
+
+    def test_unlinked_and_inactive_driver_denied(self):
+        self.client.force_authenticate(self.user)
+        self.driver.is_active=False;self.driver.save()
+        self.assertEqual(self.client.get('/api/v1/me/').status_code,403)
+        self.driver.is_active=True;self.driver.user=None;self.driver.save()
+        self.assertEqual(self.client.get('/api/v1/my/trips/').status_code,403)
+
+    def test_protected_fields_cannot_be_patched(self):
+        self.assertEqual(self.client.patch(f'/api/v1/vehicles/{self.vehicle.pk}/',{'odometer_km':1},format='json').status_code,400)
+        trip=self.planned()
+        self.assertEqual(self.client.patch(f'/api/v1/trips/{trip.pk}/',{'status':'COMPLETED'},format='json').status_code,400)
+        self.assertEqual(self.client.patch(f'/api/v1/drivers/{self.driver.pk}/',{'user':self.manager.pk},format='json').status_code,400)
