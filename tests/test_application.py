@@ -97,3 +97,36 @@ class ApplicationTests(Fixtures, TestCase):
         trip=self.planned()
         self.assertEqual(self.client.patch(f'/api/v1/trips/{trip.pk}/',{'status':'COMPLETED'},format='json').status_code,400)
         self.assertEqual(self.client.patch(f'/api/v1/drivers/{self.driver.pk}/',{'user':self.manager.pk},format='json').status_code,400)
+
+    def test_duplicate_vin_rejected(self):
+        data={'vin':self.vehicle.vin,'registration_number':'OTHER','make':'Ford','model':'Focus','manufacture_year':2020,'activated_at':self.now.isoformat()}
+        self.assertEqual(self.client.post('/api/v1/vehicles/',data,format='json').status_code,400)
+
+    def test_overdue_maintenance_and_missing_documents_warn_not_block(self):
+        MaintenancePlan.objects.create(vehicle=self.vehicle,title='ТО',due_date=self.today-timedelta(days=1))
+        trip=self.planned()
+        result=preflight(trip)
+        self.assertFalse(result['blockers'])
+        self.assertGreaterEqual(len(result['warnings']),4)
+        self.assertEqual(TripService.start(trip.pk).status,'IN_PROGRESS')
+
+    def test_missing_expired_future_or_wrong_category_license_blocks(self):
+        trip=self.planned()
+        variants=[{'license_number':None},{'license_valid_until':self.today-timedelta(days=1)},
+                  {'license_issued_on':self.today+timedelta(days=1)},{'license_categories':['C']}]
+        for changes in variants:
+            original={k:getattr(self.driver,k) for k in changes}
+            for k,v in changes.items():setattr(self.driver,k,v)
+            self.driver.save()
+            with self.assertRaises(Conflict):TripService.start(trip.pk)
+            for k,v in original.items():setattr(self.driver,k,v)
+            self.driver.save()
+
+    def test_last_valid_license_day_allowed(self):
+        self.driver.license_valid_until=self.today;self.driver.save()
+        trip=self.planned()
+        self.assertEqual(TripService.start(trip.pk).status,'IN_PROGRESS')
+
+    def test_bad_technical_condition_blocks(self):
+        trip=self.planned();self.vehicle.technical_condition='NEEDS_REPAIR';self.vehicle.save()
+        with self.assertRaises(Conflict):TripService.start(trip.pk)
