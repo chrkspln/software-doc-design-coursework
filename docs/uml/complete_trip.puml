@@ -1,0 +1,40 @@
+@startuml
+title Завершення рейсу — транзакція й перерахунок нагадувань
+skinparam defaultFontName DejaVu Sans
+actor "Керівник" as Manager
+participant "Web UI" as UI
+participant "TripViewSet" as API
+participant "TripService" as Service
+database "PostgreSQL" as DB
+participant "ReminderService" as Reminders
+Manager -> UI : час повернення, кінцевий одометр
+UI -> API : POST /trips/{id}/complete/ + CSRF
+API -> API : сесія, роль, serializer
+API -> Service : complete(id, data, actor)
+group transaction.atomic()
+  Service -> DB : lock Vehicle, Driver, Trip
+  DB --> Service : поточні дані
+  Service -> Service : IN_PROGRESS, час, одометр
+  alt валідація успішна
+    Service -> DB : Trip = COMPLETED;
+    Service -> DB : Vehicle.odometer = end_odometer
+    Service -> DB : COMMIT
+  else конфлікт / помилка
+    Service -> DB : ROLLBACK
+    Service --> API : прикладна помилка
+    API --> UI : 400 або 409
+  end
+end
+opt лише після успішного commit
+  Service -> Reminders : check_all() [robust callback]
+  Reminders -> DB : читати актуальні плани/пробіг
+  Reminders -> Reminders : DueStrategy.evaluate()
+  Reminders -> DB : upsert Reminder / dedupe Notification
+  Service --> API : завершений рейс
+  API --> UI : 200 JSON
+end
+note over Reminders, DB
+  Планова check_reminders відновлює стан
+  після пропущеного after-commit виклику.
+end note
+@enduml
