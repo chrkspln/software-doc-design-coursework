@@ -186,3 +186,38 @@ class ApplicationTests(Fixtures, TestCase):
     def test_expense_source_vehicle_must_match(self):
         trip=self.planned()
         with self.assertRaises(ValidationError):ExpenseService.record({'vehicle':self.vehicle2,'trip':trip,'category':'FUEL','amount':100,'incurred_on':self.today},self.manager)
+
+    def test_reminders_deduplicated_read_does_not_resolve(self):
+        self.driver.license_valid_until=self.today+timedelta(days=3);self.driver.save()
+        ReminderService.check_all();count=Notification.objects.count()
+        ReminderService.check_all();self.assertEqual(Notification.objects.count(),count)
+        notification=Notification.objects.get(recipient=self.user)
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self.client.post(f'/api/v1/notifications/{notification.pk}/read/').status_code,200)
+        notification.reminder.refresh_from_db();self.assertTrue(notification.reminder.is_active)
+        other=Notification.objects.get(recipient=self.manager)
+        self.assertEqual(self.client.post(f'/api/v1/notifications/{other.pk}/read/').status_code,404)
+        first=self.client.get(f'/api/v1/notifications/{notification.pk}/').data['read_at']
+        self.client.post(f'/api/v1/notifications/{notification.pk}/read/')
+        self.assertEqual(self.client.get(f'/api/v1/notifications/{notification.pk}/').data['read_at'],first)
+
+    def test_new_reminder_episode_and_severity(self):
+        self.driver.license_valid_until=self.today+timedelta(days=3);self.driver.save();ReminderService.check_all()
+        reminder=Reminder.objects.get(driver=self.driver)
+        self.assertEqual(reminder.episode_no,1)
+        self.driver.license_valid_until=self.today+timedelta(days=100);self.driver.save();ReminderService.check_all()
+        self.driver.license_valid_until=self.today-timedelta(days=1);self.driver.save();ReminderService.check_all()
+        reminder.refresh_from_db();self.assertEqual(reminder.episode_no,2)
+        self.assertEqual(reminder.severity,'OVERDUE')
+        self.assertEqual(Notification.objects.filter(recipient=self.user).count(),2)
+
+    def test_future_policy_does_not_hide_current_gap(self):
+        old=InsurancePolicy.objects.create(vehicle=self.vehicle,policy_number='OLD',insurer='Demo',valid_from=self.today-timedelta(days=20),valid_until=self.today-timedelta(days=1),created_by=self.manager)
+        InsurancePolicy.objects.create(vehicle=self.vehicle,policy_number='FUTURE',insurer='Demo',valid_from=self.today+timedelta(days=5),valid_until=self.today+timedelta(days=100),created_by=self.manager)
+        ReminderService.check_all();self.assertTrue(Reminder.objects.get(insurance_policy=old).is_active)
+
+    def test_strategies_boundary_semantics(self):
+        self.assertEqual(DateDueStrategy().evaluate(DueContext(self.today,self.today,is_valid_until=True)),DueStatus.DUE_SOON)
+        self.assertEqual(DateDueStrategy().evaluate(DueContext(self.today,self.today)),DueStatus.DUE)
+        self.assertEqual(MileageDueStrategy().evaluate(DueContext(self.today,odometer_km=100,due_odometer_km=100)),DueStatus.DUE)
+        self.assertEqual(MileageDueStrategy().evaluate(DueContext(self.today,odometer_km=101,due_odometer_km=100)),DueStatus.OVERDUE)
