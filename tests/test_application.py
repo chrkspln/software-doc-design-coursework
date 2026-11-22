@@ -221,3 +221,46 @@ class ApplicationTests(Fixtures, TestCase):
         self.assertEqual(DateDueStrategy().evaluate(DueContext(self.today,self.today)),DueStatus.DUE)
         self.assertEqual(MileageDueStrategy().evaluate(DueContext(self.today,odometer_km=100,due_odometer_km=100)),DueStatus.DUE)
         self.assertEqual(MileageDueStrategy().evaluate(DueContext(self.today,odometer_km=101,due_odometer_km=100)),DueStatus.OVERDUE)
+
+    def test_utilization_clipping_and_interval_union(self):
+        start=datetime(2026,1,10,tzinfo=ZoneInfo('Europe/Kyiv'))
+        self.completed(start-timedelta(hours=2),start+timedelta(hours=4))
+        self.completed(start+timedelta(hours=3),start+timedelta(hours=6))
+        result=UtilizationReport().generate({'from':'2026-01-10','to':'2026-01-10','vehicle_id':self.vehicle.pk},as_of=start+timedelta(days=2))
+        # Move activation before this fixed test interval.
+        self.vehicle.activated_at=start-timedelta(days=30);self.vehicle.save()
+        result=UtilizationReport().generate({'from':'2026-01-10','to':'2026-01-10','vehicle_id':self.vehicle.pk},as_of=start+timedelta(days=2))
+        self.assertEqual(result['totals']['busy_hours'],6)
+        self.assertEqual(result['totals']['calendar_hours'],24)
+        self.assertEqual(result['totals']['utilization_percent'],25)
+
+    def test_utilization_weighted_fleet_percentage(self):
+        start=datetime(2026,1,10,tzinfo=ZoneInfo('Europe/Kyiv'))
+        self.vehicle.activated_at=start;self.vehicle.save()
+        self.vehicle2.activated_at=start+timedelta(hours=12);self.vehicle2.save()
+        self.completed(start,start+timedelta(hours=6))
+        self.completed(start+timedelta(hours=12),start+timedelta(hours=18),vehicle=self.vehicle2,driver=self.driver2)
+        totals=UtilizationReport().generate({'from':'2026-01-10','to':'2026-01-10'},as_of=start+timedelta(days=2))['totals']
+        self.assertEqual(totals['busy_hours'],12);self.assertEqual(totals['calendar_hours'],36)
+        self.assertEqual(totals['utilization_percent'],33.33)
+
+    def test_utilization_dst_and_future_no_division_by_zero(self):
+        self.vehicle.activated_at=datetime(2025,1,1,tzinfo=utc.utc);self.vehicle.save()
+        result=UtilizationReport().generate({'from':'2026-03-29','to':'2026-03-29','vehicle_id':self.vehicle.pk},as_of=datetime(2026,4,1,tzinfo=utc.utc))
+        self.assertEqual(result['totals']['calendar_hours'],23)
+        result=UtilizationReport().generate({'from':'2027-01-01','to':'2027-01-01','vehicle_id':self.vehicle.pk},as_of=self.now)
+        self.assertIsNone(result['totals']['utilization_percent'])
+
+    def test_expense_report_does_not_count_policy_twice(self):
+        for category,amount in [('FUEL',1500),('REPAIR',2000),('INSURANCE',3000)]:
+            Expense.objects.create(vehicle=self.vehicle,category=category,amount=amount,incurred_on=self.today,created_by=self.manager)
+        report=ExpenseReport().generate({'from':str(self.today),'to':str(self.today)})
+        self.assertEqual(report['totals']['amount'],'6500.00')
+
+    def test_usage_report_completion_attribution(self):
+        start=self.now-timedelta(hours=4)
+        self.completed(start,start+timedelta(hours=1),distance=120)
+        self.completed(start+timedelta(hours=2),self.now,distance=80)
+        result=UsageReport().generate({'from':str(self.today-timedelta(days=1)),'to':str(self.today)})
+        self.assertEqual(result['totals']['total_distance_km'],200)
+        self.assertEqual(result['totals']['average_distance_km'],100)
