@@ -165,3 +165,24 @@ class ApplicationTests(Fixtures, TestCase):
         trip=self.planned();TripService.cancel(trip.pk,'Зміна плану')
         self.assertEqual(self.planned().status,'PLANNED')
         trip.refresh_from_db();self.assertEqual(trip.status,'CANCELLED')
+
+    def test_maintenance_expense_recurrence_and_no_double_complete(self):
+        plan=MaintenanceService.plan({'vehicle':self.vehicle,'title':'ТО','due_odometer_km':10000,'repeat_km':1000})
+        MaintenanceService.start(plan.pk)
+        MaintenanceService.complete(plan.pk,{'work_description':'Заміна мастила','result_condition':'SERVICEABLE','amount':Decimal('2000')},self.manager)
+        self.assertEqual(MaintenanceRecord.objects.count(),1)
+        self.assertEqual(Expense.objects.count(),1)
+        self.assertTrue(MaintenancePlan.objects.filter(status='PLANNED',due_odometer_km=11000).exists())
+        with self.assertRaises(Conflict):MaintenanceService.complete(plan.pk,{'work_description':'Ще раз','result_condition':'SERVICEABLE'},self.manager)
+
+    def test_failed_maintenance_expense_rolls_back_all_changes(self):
+        plan=MaintenanceService.plan({'vehicle':self.vehicle,'title':'ТО','due_date':self.today})
+        MaintenanceService.start(plan.pk)
+        with self.assertRaises(IntegrityError):
+            MaintenanceService.complete(plan.pk,{'work_description':'Ремонт','result_condition':'SERVICEABLE','amount':Decimal('-1')},self.manager)
+        plan.refresh_from_db();self.assertEqual(plan.status,'IN_PROGRESS')
+        self.assertFalse(MaintenanceRecord.objects.exists());self.assertFalse(Expense.objects.exists())
+
+    def test_expense_source_vehicle_must_match(self):
+        trip=self.planned()
+        with self.assertRaises(ValidationError):ExpenseService.record({'vehicle':self.vehicle2,'trip':trip,'category':'FUEL','amount':100,'incurred_on':self.today},self.manager)
