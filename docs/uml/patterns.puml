@@ -1,0 +1,63 @@
+@startuml
+title GoF — Strategy і Template Method
+skinparam defaultFontName DejaVu Sans
+class ReminderService <<Context>> #E3F3E7 {
+  +check_all(as_of)
+}
+interface DueStrategy <<Strategy>> #E3F3E7 {
+  +evaluate(context: DueContext): DueStatus
+}
+class DueContext #E3F3E7 {
+  today: date
+  due_date: date [0..1]
+  is_valid_until: bool
+  odometer_km: int [0..1]
+  due_odometer_km: int [0..1]
+  warning_days: int
+  warning_km: int
+}
+class DateDueStrategy <<ConcreteStrategy>> #E3F3E7
+class MileageDueStrategy <<ConcreteStrategy>> #E3F3E7
+DueStrategy <|.. DateDueStrategy
+DueStrategy <|.. MileageDueStrategy
+ReminderService o-- "1..*" DueStrategy
+DueStrategy ..> DueContext
+abstract class BaseReport <<Template Method>> #FFF0CF {
+  +generate(filters, as_of): ReportResult
+  #validate_filters(filters)
+  {abstract} #load_data(filters, as_of)
+  {abstract} #calculate(data, filters, as_of)
+  #format_result(metrics, filters, as_of): ReportResult
+}
+class UtilizationReport <<ConcreteClass>> #FFF0CF
+class ExpenseReport <<ConcreteClass>> #FFF0CF
+class UsageReport <<ConcreteClass>> #FFF0CF
+class "dict результат звіту" as ReportResult <<data contract>> #FFF0CF {
+  type: str
+  filters: object
+  as_of: datetime
+  definition: str
+  totals: object
+  columns: list
+  rows: list
+}
+BaseReport <|-- UtilizationReport
+BaseReport <|-- ExpenseReport
+BaseReport <|-- UsageReport
+BaseReport ..> ReportResult
+note bottom of BaseReport
+  generate не перевизначається підкласами:
+  validate → load → calculate → format.
+  SQL агрегація в selectors/конкретних звітах.
+end note
+note bottom of ReminderService
+  Обирає стратегії за умовами джерела.
+  Зводить результати за пріоритетом.
+  Періодичний запуск і запуск після commit.
+end note
+legend bottom
+  Зелений — Strategy.
+  Жовтий — Template Method.
+  Зв'язків між патернами штучно не вводимо.
+endlegend
+@enduml
