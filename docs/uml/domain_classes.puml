@@ -1,21 +1,20 @@
 @startuml
-title Система управління автопарком — доменні класи
-skinparam defaultFontName DejaVu Sans
-hide empty methods
+!include theme.iuml
+title Автомобілі, водії та рейси
 class User <<Django>> {
-  id: int
   username: str
   is_active: bool
 }
-class Group <<Django>>
-User "0..*" -- "0..*" Group
+class Group <<Django>> {
+  name: str
+}
 class Vehicle {
-  vin: str {unique}
-  registration_number: str {unique}
+  vin: str
+  registration_number: str
   make: str
   model: str
   manufacture_year: int
-  technical_condition: enum
+  technical_condition: str
   required_license_category: str
   odometer_km: int
   activated_at: datetime
@@ -23,7 +22,8 @@ class Vehicle {
 }
 class Driver {
   full_name: str
-  license_number: str [0..1] {unique when present}
+  phone: str
+  license_number: str [0..1]
   license_categories: list
   license_issued_on: date [0..1]
   license_valid_until: date [0..1]
@@ -36,124 +36,26 @@ class MedicalExam {
   result: FIT | UNFIT
 }
 class Trip {
+  created_by: User
   route_origin: str
   route_destination: str
-  route_description: str [0..1]
   planned_start_at: datetime
   planned_end_at: datetime
   actual_start_at: datetime [0..1]
   actual_end_at: datetime [0..1]
   start_odometer_km: int [0..1]
   end_odometer_km: int [0..1]
-  status: TripStatus
-  cancellation_reason: str [0..1]
+  status: PLANNED | IN_PROGRESS | COMPLETED | CANCELLED
   /distance_km: int [0..1]
 }
-class MaintenancePlan {
-  title: str
-  due_date: date [0..1]
-  due_odometer_km: int [0..1]
-  repeat_days: int [0..1]
-  repeat_km: int [0..1]
-  status: enum
-  started_at: datetime [0..1]
-  completed_at: datetime [0..1]
-}
-class MaintenanceRecord {
-  performed_at: datetime
-  odometer_km: int
-  work_description: str
-  result_condition: enum
-}
-class InsurancePolicy {
-  policy_number: str
-  insurer: str
-  valid_from: date
-  valid_until: date
-}
-class TechnicalInspection {
-  inspected_on: date
-  valid_until: date
-  result: PASSED | FAILED
-}
-class Expense {
-  category: FUEL | REPAIR | INSURANCE
-  amount: Decimal
-  currency: UAH
-  incurred_on: date
-  description: str
-  fuel_liters: Decimal [0..1]
-}
-class Reminder {
-  kind: enum
-  severity: DueStatus
-  is_active: bool
-  episode_no: int
-  last_checked_at: datetime
-}
-class Notification {
-  episode_no: int
-  severity_snapshot: DueStatus
-  message: str
-  created_at: datetime
-  read_at: datetime [0..1]
-}
-enum TripStatus {
-  PLANNED
-  IN_PROGRESS
-  COMPLETED
-  CANCELLED
-}
-enum DueStatus {
-  OK
-  DUE_SOON
-  DUE
-  OVERDUE
-}
-Vehicle "1" -- "0..*" Trip
-User "0..1" -- "0..1" Driver : user / driver_profile
-Driver "1" -- "0..*" Trip
-Driver "1" -- "0..*" MedicalExam
-Vehicle "1" -- "0..*" MaintenancePlan
-MaintenancePlan "1" -- "0..1" MaintenanceRecord
-Vehicle "1" -- "0..*" InsurancePolicy
-Vehicle "1" -- "0..*" TechnicalInspection
-Vehicle "1" -- "0..*" Expense
-Trip "0..1" -- "0..*" Expense : optional source
-MaintenanceRecord "0..1" -- "0..1" Expense : optional source
-InsurancePolicy "0..1" -- "0..1" Expense : optional source
-MaintenancePlan "0..1" -- "0..*" Reminder
-InsurancePolicy "0..1" -- "0..*" Reminder
-TechnicalInspection "0..1" -- "0..*" Reminder
-MedicalExam "0..1" -- "0..*" Reminder
-Driver "0..1" -- "0..*" Reminder : license expiry
-Reminder "1" -- "0..*" Notification
-User "1" -- "0..*" Notification : recipient
-User "1" -- "0..*" Trip : created_by
-User "1" -- "0..*" MaintenanceRecord : created_by
-User "1" -- "0..*" InsurancePolicy : created_by
-User "1" -- "0..*" Expense : created_by
-Trip ..> TripStatus
-Reminder ..> DueStatus
-Notification ..> DueStatus
-note bottom of Reminder
-  Рівно одне з п'яти джерел — CHECK.
-  UNIQUE за джерелом і kind.
-  Notification: UNIQUE reminder + recipient
-  + episode_no + severity_snapshot.
-end note
-note bottom of Expense
-  Максимум одне джерело: Trip / Record / Policy.
-  FK PROTECT; amount > 0.
-  Єдине джерело грошових сум.
-end note
+Group "0..*" -left- "0..*" User : ролі
+User "0..1" -down- "0..1" Driver : обліковий запис
+Driver "1" -right- "0..*" Trip : призначення
+Vehicle "1" -down- "0..*" Trip : автомобіль рейсу
+Driver "1" -down- "0..*" MedicalExam : історія оглядів
 note bottom of Trip
-  ExclusionConstraint за плановим часом
-  для авто і водія у PLANNED / IN_PROGRESS.
-  Часткові UNIQUE для IN_PROGRESS.
-end note
-note top of Vehicle
-  Усі сутності мають id, created_at, updated_at.
-  Зайнятість виводиться з рейсів.
+  Рейс зберігає призначення, фактичний час
+  і показники одометра. Пробіг обчислюється
+  з кінцевого та початкового показників.
 end note
 @enduml
