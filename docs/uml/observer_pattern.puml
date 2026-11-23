@@ -1,0 +1,38 @@
+@startuml
+!include theme.iuml
+title Observer — журнал операцій і нагадування
+top to bottom direction
+class "TripService / MaintenanceService" as Services
+class EventPublisher <<Subject>> #F0E1F5 {
+  +attach(observer)
+  +detach(observer)
+  +notify(event)
+}
+abstract class EventObserver <<Observer>> #F0E1F5 {
+  {abstract} +update(event)
+}
+class AuditLogObserver <<ConcreteObserver>> #F0E1F5
+class ReminderRefreshObserver <<ConcreteObserver>> #F0E1F5
+class DomainEvent <<dataclass>> {
+  event_id: UUID
+  name: str
+  entity_type: str
+  entity_id: int
+  actor_id: int [0..1]
+  occurred_at: datetime
+  details: dict
+}
+class AuditEntry
+class ReminderService
+Services .down.> EventPublisher : publish_change
+EventPublisher o-right- "0..*" EventObserver : підписники
+EventPublisher .left.> DomainEvent : передає
+EventObserver <|-- AuditLogObserver
+EventObserver <|-- ReminderRefreshObserver
+AuditLogObserver .down.> AuditEntry : та сама транзакція
+ReminderRefreshObserver .down.> ReminderService : після commit
+note bottom of ReminderService
+  check_all використовує DateDueStrategy
+  та MileageDueStrategy.
+end note
+@enduml

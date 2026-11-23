@@ -83,12 +83,45 @@ package "Звіти — Template Method" as Reports #FFF0CF {
   BaseReport <|-- ExpenseReport
   BaseReport <|-- UsageReport
 }
+package "Рейс — State" as States #DFEBFA {
+  class TripLifecycle <<Context>> #DFEBFA {
+    +start(at)
+    +complete(odometer, at)
+  }
+  abstract class TripState <<State>> #DFEBFA
+  TripLifecycle o-right- TripState : поточний стан
+}
+package "Події — Observer" as Events #F0E1F5 {
+  class EventPublisher <<Subject>> #F0E1F5 {
+    +notify(event)
+  }
+  abstract class EventObserver <<Observer>> #F0E1F5 {
+    {abstract} +update(event)
+  }
+  class AuditLogObserver #F0E1F5
+  class ReminderRefreshObserver #F0E1F5
+  class AuditEntry {
+    event_name: str
+    entity_id: int
+    actor: User [0..1]
+    occurred_at: datetime
+  }
+  EventPublisher o-right- "0..*" EventObserver : підписники
+  EventObserver <|-- AuditLogObserver
+  EventObserver <|-- ReminderRefreshObserver
+  AuditLogObserver .down.> AuditEntry : журнал операцій
+}
 Vehicle -[hidden]right- MaintenancePlan
 MedicalExam -[hidden]down- ReminderService
 Expense -[hidden]down- BaseReport
 Notification -[hidden]right- UsageReport
+ReminderService -[hidden]down- TripLifecycle
+BaseReport -[hidden]down- EventPublisher
+TripLifecycle -[hidden]right- EventPublisher
 legend bottom
   Зелений — Strategy.
   Жовтий — Template Method.
+  Блакитний — State.
+  Фіолетовий — Observer.
 endlegend
 @enduml
