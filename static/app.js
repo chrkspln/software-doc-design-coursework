@@ -113,7 +113,7 @@ async function editForm(resource, instance=null, custom=null, customTitle=null, 
   };
 }
 function kyivOffset(local) {
-  // Find the Kyiv offset for this calendar date, independently of browser timezone.
+  // Resolve the Kyiv UTC offset for the selected calendar date.
   const probe=new Date(local+'Z');
   const zone=new Intl.DateTimeFormat('en-US',{timeZone:'Europe/Kyiv',timeZoneName:'longOffset'}).formatToParts(probe).find(p=>p.type==='timeZoneName').value;
   return zone==='GMT'?'+00:00':zone.replace('GMT','');
@@ -167,7 +167,7 @@ async function documents() {
 async function notifications() {
   const rows=await all('notifications/');if(state.page!=='notifications')return;
   content.innerHTML=pageHeading('Центр повідомлень','Нагадування про строки та стан документів.')+
-    `<section class="panel">${rows.length?rows.map(r=>`<article class="notification ${r.read_at?'read':''}"><div>${badge(r.severity_snapshot)}<p>${e(r.message)}</p><span class="small muted">${date(r.created_at)} · перевірено ${date(r.last_checked_at)} · ${r.is_active?'Проблема активна':'Вже не активне'}</span></div>${r.read_at?'<span class="small muted">Прочитано</span>':button('read','Прочитано',r.id)}</article>`).join(''):empty('У вас поки немає повідомлень.')}</section><p class="small muted">Прочитання повідомлення не усуває причину нагадування.</p>`;
+    `<section class="panel">${rows.length?rows.map(r=>`<article class="notification ${r.read_at?'read':''}"><div>${badge(r.severity_snapshot)}<p>${e(r.message)}</p><span class="small muted">${date(r.created_at)} · перевірено ${date(r.last_checked_at)} · ${r.is_active?'Проблема активна':'Вже не активне'}</span></div>${r.read_at?'<span class="small muted">Прочитано</span>':button('read','Прочитано',r.id)}</article>`).join(''):empty('У вас поки немає повідомлень.')}</section><p class="small muted">«Прочитано» показує стан повідомлення. Активність нагадування оновлюється після перевірки строків і документів.</p>`;
 }
 async function profile() {
   if(state.page!=='profile')return;

@@ -70,7 +70,7 @@ class BaseReport(ABC):
 class UtilizationReport(BaseReport):
     report_type = 'utilization'
     definition = ('Фактичні години рейсів / календарні години обліку × 100%. Ураховано ночі, вихідні та ТО. '
-                  'Це зайнятість рейсами, включно із зупинками; показник не вимірює роботу двигуна чи продуктивність. '
+                  'Показник описує зайнятість рейсами, включно із зупинками. '
                   'Загальний відсоток зважено за календарними годинами.')
 
     def load_data(self, params, as_of):
@@ -105,7 +105,7 @@ class UtilizationReport(BaseReport):
 
 class ExpenseReport(BaseReport):
     report_type = 'expenses'
-    definition = 'Фактичні витрати в UAH за датою incurred_on. Поліс і ТО не додаються повторно. Страхування не розподіляється на місяці покриття.'
+    definition = 'Сума записів Expense у UAH за датою incurred_on. Вартість страхування та ТО враховується через пов’язані витрати, повною сумою в день витрати.'
 
     def load_data(self, params, as_of):
         qs = Expense.objects.filter(incurred_on__range=(params['from'], params['to']))
@@ -126,7 +126,7 @@ class ExpenseReport(BaseReport):
 class UsageReport(BaseReport):
     report_type = 'usage'
     definition = ('Завершені рейси віднесено до періоду за фактичним поверненням. Пробіг і тривалість кожного такого рейсу '
-                  'враховано повністю; відстань не ділиться між днями без проміжних вимірювань. Інші стани пораховано окремо за плановим виїздом.')
+                  'враховано повністю в цьому періоді. Інші стани пораховано окремо за плановим виїздом.')
 
     def load_data(self, params, as_of):
         qs = Trip.objects.select_related('vehicle', 'driver')
