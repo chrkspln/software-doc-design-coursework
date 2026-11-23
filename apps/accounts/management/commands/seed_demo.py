@@ -1,5 +1,6 @@
 from datetime import timedelta
 from django.contrib.auth.models import User, Group
+from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
@@ -67,4 +68,5 @@ class Command(BaseCommand):
         ExpenseService.record({'vehicle':vehicles[0],'category':'FUEL','amount':1500,'fuel_liters':30,
             'incurred_on':today,'trip':completed[0],'description':'Заправка, демонстраційні дані'},manager)
         ExpenseService.record({'vehicle':vehicles[0],'category':'REPAIR','amount':2000,'incurred_on':today,'description':'Демо ремонт'},manager)
+        call_command('expand_demo', stdout=self.stdout)
         self.stdout.write(self.style.SUCCESS('Демо створено. admin / manager / driver / driver2; пароль FleetDemo27!'))
