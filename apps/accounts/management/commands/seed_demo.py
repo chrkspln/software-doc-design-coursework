@@ -15,12 +15,12 @@ from apps.expenses.services import ExpenseService
 
 
 class Command(BaseCommand):
-    help = 'Створити синтетичні демонстраційні дані лише в порожньому автопарку.'
+    help = 'Створити початкові демодані в порожньому автопарку.'
 
     @transaction.atomic
     def handle(self, *args, **options):
         if Vehicle.objects.exists() or Driver.objects.exists() or User.objects.filter(username__in=['admin', 'manager', 'driver', 'driver2']).exists():
-            self.stdout.write('Дані вже існують; нічого не змінено. Для нового прикладу використайте окрему порожню БД.')
+            self.stdout.write('Автопарк уже містить дані. Для доповнення демонабору запустіть expand_demo.')
             return
         manager_group, _ = Group.objects.get_or_create(name='MANAGER')
         Group.objects.get_or_create(name='DRIVER')

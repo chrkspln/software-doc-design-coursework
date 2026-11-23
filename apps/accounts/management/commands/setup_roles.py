@@ -3,7 +3,7 @@ from django.core.management.base import BaseCommand
 
 
 class Command(BaseCommand):
-    help = 'Створити ролі без зміни існуючих користувачів.'
+    help = 'Створити групи ролей автопарку.'
 
     def handle(self, *args, **options):
         for name in ['MANAGER', 'DRIVER']:

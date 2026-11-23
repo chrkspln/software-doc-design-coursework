@@ -31,7 +31,7 @@ DRIVERS = [
 
 
 class Command(BaseCommand):
-    help = 'Доповнити автопарк до 10 автомобілів і 10 водіїв без зміни наявних записів.'
+    help = 'Доповнити автопарк до 10 автомобілів і 10 водіїв.'
 
     @transaction.atomic
     def handle(self, *args, **options):
