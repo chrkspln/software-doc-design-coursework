@@ -1,313 +1,94 @@
 @startuml
-title Загальна UML класів — сутності, сервіси, API і GoF
-skinparam defaultFontName DejaVu Sans
-class User <<Django>> {
-  id: int
-  username: str
-  is_active: bool
+!include theme.iuml
+title Система управління автопарком — огляд класів
+package "Автомобілі, водії та рейси" as Fleet {
+  class Driver {
+    full_name: str
+    license_valid_until: date [0..1]
+  }
+  class Vehicle {
+    registration_number: str
+    odometer_km: int
+  }
+  class Trip {
+    status: TripStatus
+    /distance_km: int [0..1]
+  }
+  class MedicalExam {
+    valid_until: date
+    result: FIT | UNFIT
+  }
+  Driver "1" -right- "0..*" Trip
+  Vehicle "1" -down- "0..*" Trip
+  Driver "1" -down- "0..*" MedicalExam
 }
-class Group <<Django>>
-User "0..*" -- "0..*" Group
-class Vehicle {
-  vin: str {unique}
-  registration_number: str {unique}
-  make: str
-  model: str
-  manufacture_year: int
-  technical_condition: enum
-  required_license_category: str
-  odometer_km: int
-  activated_at: datetime
-  archived_at: datetime [0..1]
+package "Обслуговування, документи та витрати" as Records {
+  class MaintenancePlan {
+    vehicle: Vehicle
+    due_date: date [0..1]
+  }
+  class MaintenanceRecord {
+    performed_at: datetime
+  }
+  class InsurancePolicy {
+    vehicle: Vehicle
+    valid_until: date
+  }
+  class TechnicalInspection {
+    vehicle: Vehicle
+    result: PASSED | FAILED
+  }
+  class Expense {
+    vehicle: Vehicle
+    amount: Decimal
+  }
+  MaintenancePlan "1" -down- "0..1" MaintenanceRecord
+  MaintenancePlan -[hidden]right- InsurancePolicy
+  InsurancePolicy -[hidden]down- TechnicalInspection
+  MaintenanceRecord -[hidden]right- Expense
 }
-class Driver {
-  full_name: str
-  license_number: str [0..1] {unique when present}
-  license_categories: list
-  license_issued_on: date [0..1]
-  license_valid_until: date [0..1]
-  experience_started_on: date
-  is_active: bool
+package "Нагадування — Strategy" as Reminders #E3F3E7 {
+  class ReminderService <<Context>> #E3F3E7 {
+    +check_all(as_of)
+  }
+  abstract class DueStrategy <<Strategy>> #E3F3E7 {
+    {abstract} +evaluate(context): DueStatus
+  }
+  class DateDueStrategy #E3F3E7
+  class MileageDueStrategy #E3F3E7
+  class Reminder {
+    kind: str
+    severity: DueStatus
+  }
+  class Notification {
+    recipient: User
+    read_at: datetime [0..1]
+  }
+  ReminderService .right.> DueStrategy : перевіряє строк
+  DueStrategy <|-- DateDueStrategy
+  DueStrategy <|-- MileageDueStrategy
+  ReminderService .down.> Reminder : оновлює
+  Reminder "1" -down- "0..*" Notification
 }
-class MedicalExam {
-  examined_on: date
-  valid_until: date
-  result: FIT | UNFIT
+package "Звіти — Template Method" as Reports #FFF0CF {
+  abstract class BaseReport <<Template Method>> #FFF0CF {
+    +generate(filters, as_of): dict
+    {abstract} +load_data(params, as_of)
+    {abstract} +calculate(data, params, as_of)
+  }
+  class UtilizationReport #FFF0CF
+  class ExpenseReport #FFF0CF
+  class UsageReport #FFF0CF
+  BaseReport <|-- UtilizationReport
+  BaseReport <|-- ExpenseReport
+  BaseReport <|-- UsageReport
 }
-class Trip {
-  route_origin: str
-  route_destination: str
-  route_description: str [0..1]
-  planned_start_at: datetime
-  planned_end_at: datetime
-  actual_start_at: datetime [0..1]
-  actual_end_at: datetime [0..1]
-  start_odometer_km: int [0..1]
-  end_odometer_km: int [0..1]
-  status: TripStatus
-  cancellation_reason: str [0..1]
-  /distance_km: int [0..1]
-}
-class MaintenancePlan {
-  title: str
-  due_date: date [0..1]
-  due_odometer_km: int [0..1]
-  repeat_days: int [0..1]
-  repeat_km: int [0..1]
-  status: enum
-  started_at: datetime [0..1]
-  completed_at: datetime [0..1]
-}
-class MaintenanceRecord {
-  performed_at: datetime
-  odometer_km: int
-  work_description: str
-  result_condition: enum
-}
-class InsurancePolicy {
-  policy_number: str
-  insurer: str
-  valid_from: date
-  valid_until: date
-}
-class TechnicalInspection {
-  inspected_on: date
-  valid_until: date
-  result: PASSED | FAILED
-}
-class Expense {
-  category: FUEL | REPAIR | INSURANCE
-  amount: Decimal
-  currency: UAH
-  incurred_on: date
-  description: str
-  fuel_liters: Decimal [0..1]
-}
-class Reminder {
-  kind: enum
-  severity: DueStatus
-  is_active: bool
-  episode_no: int
-  last_checked_at: datetime
-}
-class Notification {
-  episode_no: int
-  severity_snapshot: DueStatus
-  message: str
-  created_at: datetime
-  read_at: datetime [0..1]
-}
-enum TripStatus {
-  PLANNED
-  IN_PROGRESS
-  COMPLETED
-  CANCELLED
-}
-enum DueStatus {
-  OK
-  DUE_SOON
-  DUE
-  OVERDUE
-}
-Vehicle "1" -- "0..*" Trip
-User "0..1" -- "0..1" Driver : user / driver_profile
-Driver "1" -- "0..*" Trip
-Driver "1" -- "0..*" MedicalExam
-Vehicle "1" -- "0..*" MaintenancePlan
-MaintenancePlan "1" -- "0..1" MaintenanceRecord
-Vehicle "1" -- "0..*" InsurancePolicy
-Vehicle "1" -- "0..*" TechnicalInspection
-Vehicle "1" -- "0..*" Expense
-Trip "0..1" -- "0..*" Expense : optional source
-MaintenanceRecord "0..1" -- "0..1" Expense : optional source
-InsurancePolicy "0..1" -- "0..1" Expense : optional source
-MaintenancePlan "0..1" -- "0..*" Reminder
-InsurancePolicy "0..1" -- "0..*" Reminder
-TechnicalInspection "0..1" -- "0..*" Reminder
-MedicalExam "0..1" -- "0..*" Reminder
-Driver "0..1" -- "0..*" Reminder : license expiry
-Reminder "1" -- "0..*" Notification
-User "1" -- "0..*" Notification : recipient
-User "1" -- "0..*" Trip : created_by
-User "1" -- "0..*" MaintenanceRecord : created_by
-User "1" -- "0..*" InsurancePolicy : created_by
-User "1" -- "0..*" Expense : created_by
-Trip ..> TripStatus
-Reminder ..> DueStatus
-Notification ..> DueStatus
-note bottom of Reminder
-  Рівно одне з п'яти джерел — CHECK.
-  UNIQUE за джерелом і kind.
-  Notification: UNIQUE reminder + recipient
-  + episode_no + severity_snapshot.
-end note
-note bottom of Expense
-  Максимум одне джерело: Trip / Record / Policy.
-  FK PROTECT; amount > 0.
-  Єдине джерело грошових сум.
-end note
-note bottom of Trip
-  ExclusionConstraint за плановим часом
-  для авто і водія у PLANNED / IN_PROGRESS.
-  Часткові UNIQUE для IN_PROGRESS.
-end note
-note top of Vehicle
-  Усі сутності мають id, created_at, updated_at.
-  Зайнятість виводиться з рейсів.
-end note
-class ReminderService <<Context>> #E3F3E7 {
-  +check_all(as_of)
-}
-interface DueStrategy <<Strategy>> #E3F3E7 {
-  +evaluate(context: DueContext): DueStatus
-}
-class DueContext #E3F3E7 {
-  today: date
-  due_date: date [0..1]
-  is_valid_until: bool
-  odometer_km: int [0..1]
-  due_odometer_km: int [0..1]
-  warning_days: int
-  warning_km: int
-}
-class DateDueStrategy <<ConcreteStrategy>> #E3F3E7
-class MileageDueStrategy <<ConcreteStrategy>> #E3F3E7
-DueStrategy <|.. DateDueStrategy
-DueStrategy <|.. MileageDueStrategy
-ReminderService o-- "1..*" DueStrategy
-DueStrategy ..> DueContext
-abstract class BaseReport <<Template Method>> #FFF0CF {
-  +generate(filters, as_of): ReportResult
-  #validate_filters(filters)
-  {abstract} #load_data(filters, as_of)
-  {abstract} #calculate(data, filters, as_of)
-  #format_result(metrics, filters, as_of): ReportResult
-}
-class UtilizationReport <<ConcreteClass>> #FFF0CF
-class ExpenseReport <<ConcreteClass>> #FFF0CF
-class UsageReport <<ConcreteClass>> #FFF0CF
-class "dict результат звіту" as ReportResult <<data contract>> #FFF0CF {
-  type: str
-  filters: object
-  as_of: datetime
-  definition: str
-  totals: object
-  columns: list
-  rows: list
-}
-BaseReport <|-- UtilizationReport
-BaseReport <|-- ExpenseReport
-BaseReport <|-- UsageReport
-BaseReport ..> ReportResult
-note bottom of BaseReport
-  generate не перевизначається підкласами:
-  validate → load → calculate → format.
-  SQL агрегація в selectors/конкретних звітах.
-end note
-note bottom of ReminderService
-  Обирає стратегії за умовами джерела.
-  Зводить результати за пріоритетом.
-  Періодичний запуск і запуск після commit.
-end note
+Vehicle -[hidden]right- MaintenancePlan
+MedicalExam -[hidden]down- ReminderService
+Expense -[hidden]down- BaseReport
+Notification -[hidden]right- UsageReport
 legend bottom
   Зелений — Strategy.
   Жовтий — Template Method.
-  Зв'язків між патернами штучно не вводимо.
 endlegend
-
-package "API та сервіси" {
- class ListViewSet <<DRF>>
- class VehicleViewSet <<DRF>>
- class DriverViewSet <<DRF>>
- class TripViewSet <<DRF>>
- class MaintenanceViewSet <<DRF>>
- class PolicyViewSet <<DRF>>
- class InspectionViewSet <<DRF>>
- class MedicalExamViewSet <<DRF>>
- class ExpenseViewSet <<DRF>>
- class NotificationViewSet <<DRF>>
- class MyTripViewSet <<DRF>>
- class MeView <<DRF>>
- class ReportView <<DRF>>
- class IsFleetManager <<Permission>>
- class IsFleetMember <<Permission>>
- class DriverTripSerializer <<Serializer>>
- class TripSerializer <<Serializer>>
- class VehicleService
- class DriverService
- class TripService
- class MaintenanceService
- class ComplianceService
- class ExpenseService
- class DriverAccountService
-}
-ListViewSet <|-- VehicleViewSet
-ListViewSet <|-- DriverViewSet
-ListViewSet <|-- TripViewSet
-ListViewSet <|-- MaintenanceViewSet
-ListViewSet <|-- PolicyViewSet
-ListViewSet <|-- InspectionViewSet
-ListViewSet <|-- MedicalExamViewSet
-ListViewSet <|-- ExpenseViewSet
-ListViewSet <|-- NotificationViewSet
-ListViewSet <|-- MyTripViewSet
-VehicleViewSet ..> VehicleService
-VehicleViewSet ..> IsFleetManager
-DriverViewSet ..> DriverService
-DriverViewSet ..> IsFleetManager
-TripViewSet ..> TripService
-TripViewSet ..> IsFleetManager
-MaintenanceViewSet ..> MaintenanceService
-MaintenanceViewSet ..> IsFleetManager
-PolicyViewSet ..> ComplianceService
-PolicyViewSet ..> IsFleetManager
-InspectionViewSet ..> ComplianceService
-InspectionViewSet ..> IsFleetManager
-MedicalExamViewSet ..> DriverService
-MedicalExamViewSet ..> IsFleetManager
-ExpenseViewSet ..> ExpenseService
-ExpenseViewSet ..> IsFleetManager
-VehicleService ..> Vehicle
-DriverService ..> Driver
-DriverService ..> MedicalExam
-TripService ..> Trip
-TripService ..> Vehicle
-TripService ..> Driver
-MaintenanceService ..> MaintenancePlan
-MaintenanceService ..> MaintenanceRecord
-MaintenanceService ..> Vehicle
-ComplianceService ..> InsurancePolicy
-ComplianceService ..> TechnicalInspection
-ExpenseService ..> Expense
-TripService ..> ReminderService : after commit
-MaintenanceService ..> ReminderService : after commit
-ComplianceService ..> ReminderService : after commit
-DriverService ..> ReminderService : after commit
-MaintenanceService ..> ExpenseService : same transaction
-ComplianceService ..> ExpenseService : optional premium
-ReminderService ..> Reminder
-ReminderService ..> Notification
-UtilizationReport ..> Trip
-UtilizationReport ..> Vehicle
-ExpenseReport ..> Expense
-UsageReport ..> Trip
-ReportView ..> BaseReport
-ReportView ..> IsFleetManager
-NotificationViewSet ..> Notification : recipient=request.user
-NotificationViewSet ..> IsFleetMember
-MyTripViewSet ..> Trip : own driver only
-MyTripViewSet ..> DriverTripSerializer
-MyTripViewSet ..> IsFleetMember
-MeView ..> Driver : own profile
-MeView ..> IsFleetMember
-DriverAccountService ..> User
-DriverAccountService ..> Driver
-DriverViewSet ..> DriverAccountService : admin only
-TripViewSet ..> TripSerializer
-note bottom of TripService
-  PLANNED → IN_PROGRESS → COMPLETED
-  PLANNED → CANCELLED
-  License blocks; overdue maintenance warns.
-  Row locks + database constraints.
-end note
 @enduml
