@@ -22,6 +22,7 @@ from apps.expenses.models import Expense
 from apps.expenses.services import ExpenseService
 from apps.reminders.models import Reminder, Notification
 from apps.reports.reports import UtilizationReport, ExpenseReport, UsageReport
+from apps.audit.models import AuditEntry
 from .serializers import *
 
 
@@ -128,7 +129,7 @@ class TripViewSet(ListViewSet):
     def partial_update(self, request, pk=None):
         serializer = self.serializer_class(self.get_object(), data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        return self.result(TripService.replan(pk, serializer.validated_data))
+        return self.result(TripService.replan(pk, serializer.validated_data, actor=request.user))
 
     @action(detail=True, methods=['get'])
     def preflight(self, request, pk=None):
@@ -138,18 +139,18 @@ class TripViewSet(ListViewSet):
     def start(self, request, pk=None):
         self.get_object()
         data = validated(StartSerializer, request)
-        return self.result(TripService.start(pk, data.get('actual_start_at')))
+        return self.result(TripService.start(pk, data.get('actual_start_at'), actor=request.user))
 
     @action(detail=True, methods=['post'])
     def complete(self, request, pk=None):
         self.get_object()
         data = validated(CompleteSerializer, request)
-        return self.result(TripService.complete(pk, data['end_odometer_km'], data.get('actual_end_at')))
+        return self.result(TripService.complete(pk, data['end_odometer_km'], data.get('actual_end_at'), actor=request.user))
 
     @action(detail=True, methods=['post'])
     def cancel(self, request, pk=None):
         self.get_object()
-        return self.result(TripService.cancel(pk, validated(CancelSerializer, request)['cancellation_reason']))
+        return self.result(TripService.cancel(pk, validated(CancelSerializer, request)['cancellation_reason'], actor=request.user))
 
 
 class MaintenanceViewSet(ListViewSet):
@@ -158,7 +159,7 @@ class MaintenanceViewSet(ListViewSet):
     filter_fields = ['vehicle_id', 'status']
 
     def create(self, request):
-        return Response(self.serializer_class(MaintenanceService.plan(validated(self.serializer_class, request))).data, status=201)
+        return Response(self.serializer_class(MaintenanceService.plan(validated(self.serializer_class, request), actor=request.user)).data, status=201)
 
     def partial_update(self, request, pk=None):
         obj = self.get_object()
@@ -166,12 +167,12 @@ class MaintenanceViewSet(ListViewSet):
         data.is_valid(raise_exception=True)
         if 'vehicle' in data.validated_data:
             raise serializers.ValidationError('Автомобіль плану ТО не змінюється; створіть новий план.')
-        return Response(self.serializer_class(MaintenanceService.update(pk, data.validated_data)).data)
+        return Response(self.serializer_class(MaintenanceService.update(pk, data.validated_data, actor=request.user)).data)
 
     @action(detail=True, methods=['post'])
     def start(self, request, pk=None):
         self.get_object()
-        return Response(self.serializer_class(MaintenanceService.start(pk)).data)
+        return Response(self.serializer_class(MaintenanceService.start(pk, actor=request.user)).data)
 
     @action(detail=True, methods=['post'])
     def complete(self, request, pk=None):
@@ -181,7 +182,7 @@ class MaintenanceViewSet(ListViewSet):
     @action(detail=True, methods=['post'])
     def cancel(self, request, pk=None):
         self.get_object()
-        return Response(self.serializer_class(MaintenanceService.cancel(pk)).data)
+        return Response(self.serializer_class(MaintenanceService.cancel(pk, actor=request.user)).data)
 
 
 class MaintenanceRecordViewSet(ListViewSet):
@@ -222,6 +223,12 @@ class ExpenseViewSet(ListViewSet):
 class ReminderViewSet(ListViewSet):
     queryset = Reminder.objects.filter(is_active=True)
     serializer_class = ReminderSerializer
+
+
+class AuditEntryViewSet(ListViewSet):
+    queryset = AuditEntry.objects.select_related('actor')
+    serializer_class = AuditEntrySerializer
+    filter_fields = ['entity_type', 'entity_id', 'event_name']
 
 
 class NotificationViewSet(ListViewSet):

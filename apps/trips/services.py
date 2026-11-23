@@ -1,7 +1,8 @@
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from apps.common.errors import Conflict
-from apps.common.services import save_validated, refresh_reminders
+from apps.common.services import save_validated
+from apps.common.observers import publish_change
 from apps.drivers.models import Driver
 from apps.fleet.models import Vehicle
 from .checks import check_resources, preflight
@@ -32,37 +33,43 @@ class TripService:
             raise ValidationError({'planned_end_at': 'Повернення має бути пізніше виїзду.'})
         check_resources(vehicle, driver, data['planned_start_at'], data['planned_end_at'])
         trip = save_validated(Trip(**{**data, 'vehicle': vehicle, 'driver': driver}, created_by=actor))
+        publish_change('trip.planned', trip, actor, status=trip.status)
         return trip
 
     @staticmethod
     @transaction.atomic
-    def replan(pk, data):
+    def replan(pk, data, actor=None):
         trip, vehicles, drivers = locked_trip(pk, data.get('vehicle'), data.get('driver'))
         data = dict(data)
         if 'vehicle' in data:
             data['vehicle'] = vehicles[data['vehicle'].pk]
         if 'driver' in data:
             data['driver'] = drivers[data['driver'].pk]
-        return TripLifecycle(trip).replan(data)
+        result = TripLifecycle(trip).replan(data)
+        publish_change('trip.replanned', result, actor, status=result.status)
+        return result
 
     @staticmethod
     @transaction.atomic
-    def start(pk, at=None):
+    def start(pk, at=None, actor=None):
         trip, _, _ = locked_trip(pk)
         result = TripLifecycle(trip).start(at)
-        refresh_reminders()
+        publish_change('trip.started', result, actor, from_status='PLANNED', to_status=result.status)
         return result
 
     @staticmethod
     @transaction.atomic
-    def complete(pk, end_odometer_km, at=None):
+    def complete(pk, end_odometer_km, at=None, actor=None):
         trip, _, _ = locked_trip(pk)
         result = TripLifecycle(trip).complete(end_odometer_km, at)
-        refresh_reminders()
+        publish_change('trip.completed', result, actor, from_status='IN_PROGRESS',
+                       to_status=result.status, end_odometer_km=result.end_odometer_km)
         return result
 
     @staticmethod
     @transaction.atomic
-    def cancel(pk, reason):
+    def cancel(pk, reason, actor=None):
         trip, _, _ = locked_trip(pk)
-        return TripLifecycle(trip).cancel(reason)
+        result = TripLifecycle(trip).cancel(reason)
+        publish_change('trip.cancelled', result, actor, from_status='PLANNED', to_status=result.status)
+        return result

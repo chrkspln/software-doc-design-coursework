@@ -11,7 +11,7 @@ INSTALLED_APPS = [
     'django.contrib.postgres', 'rest_framework',
 ] + ['apps.' + name for name in (
     'accounts', 'fleet', 'drivers', 'trips', 'maintenance', 'compliance',
-    'expenses', 'reminders', 'reports', 'web',
+    'expenses', 'reminders', 'reports', 'audit', 'web',
 )]
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware', 'django.contrib.sessions.middleware.SessionMiddleware',
