@@ -1,0 +1,15 @@
+@startuml
+title State — життєвий цикл рейсу
+skinparam defaultFontName DejaVu Sans
+[*] --> PLANNED : планування
+PLANNED --> PLANNED : перепланування
+PLANNED --> IN_PROGRESS : виїзд / допуск перевірено
+PLANNED --> CANCELLED : скасування / причину вказано
+IN_PROGRESS --> COMPLETED : повернення / час і одометр перевірено
+COMPLETED --> [*]
+CANCELLED --> [*]
+note right of PLANNED
+  TripService блокує автомобіль, водія і рейс.
+  TripLifecycle делегує дію поточному TripState.
+end note
+@enduml
