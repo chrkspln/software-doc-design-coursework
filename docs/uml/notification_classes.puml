@@ -1,0 +1,49 @@
+@startuml
+!include theme.iuml
+title Джерела нагадувань і повідомлення користувачів
+class MaintenancePlan {
+  due_date: date [0..1]
+  due_odometer_km: int [0..1]
+}
+class InsurancePolicy {
+  valid_until: date
+}
+class TechnicalInspection {
+  valid_until: date
+}
+class MedicalExam {
+  valid_until: date
+}
+class Driver {
+  license_valid_until: date [0..1]
+}
+class Reminder {
+  kind: str
+  severity: OK | DUE_SOON | DUE | OVERDUE
+  is_active: bool
+  episode_no: int
+  last_checked_at: datetime
+}
+class Notification {
+  episode_no: int
+  severity_snapshot: DueStatus
+  message: str
+  created_at: datetime
+  read_at: datetime [0..1]
+}
+class User <<Django>> {
+  username: str
+}
+MaintenancePlan "0..1" -down- "0..*" Reminder
+InsurancePolicy "0..1" -down- "0..*" Reminder
+TechnicalInspection "0..1" -down- "0..*" Reminder
+Reminder "0..*" -right- "0..1" MedicalExam
+Reminder "0..*" -left- "0..1" Driver
+Reminder "1" -down- "0..*" Notification
+User "1" -left- "0..*" Notification : отримувач
+note bottom of Notification
+  Нагадування зберігає стан одного джерела.
+  Повідомлення зберігає текст для користувача
+  та час прочитання.
+end note
+@enduml
