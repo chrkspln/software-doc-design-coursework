@@ -1,0 +1,35 @@
+@startuml
+!include theme.iuml
+title Витрати та їхні джерела
+class Vehicle {
+  registration_number: str
+}
+class Expense {
+  created_by: User
+  category: FUEL | REPAIR | INSURANCE
+  amount: Decimal
+  currency: UAH
+  incurred_on: date
+  description: str
+  fuel_liters: Decimal [0..1]
+}
+class Trip {
+  route_origin: str
+  route_destination: str
+}
+class MaintenanceRecord {
+  performed_at: datetime
+}
+class InsurancePolicy {
+  policy_number: str
+}
+Vehicle "1" -down- "0..*" Expense : автомобіль
+Expense "0..*" -down- "0..1" Trip : рейс
+Expense "0..1" -left- "0..1" MaintenanceRecord : виконане ТО
+Expense "0..1" -right- "0..1" InsurancePolicy : поліс
+note bottom of Trip
+  Витрата має дату, додатну суму й автомобіль.
+  За потреби вона пов'язана з одним джерелом:
+  рейсом, виконаним ТО або полісом.
+end note
+@enduml
