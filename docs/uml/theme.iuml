@@ -1,0 +1,20 @@
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam classFontSize 15
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam linetype polyline
+skinparam nodesep 60
+skinparam ranksep 50
+skinparam ArrowColor #526A75
+skinparam ArrowFontColor #314B57
+skinparam ArrowFontSize 12
+skinparam classBackgroundColor #FFFFFF
+skinparam classBorderColor #8398A0
+skinparam packageBackgroundColor #F6F8FA
+skinparam packageBorderColor #B2C0C6
+skinparam noteBackgroundColor #F4F6F8
+skinparam noteBorderColor #B2C0C6
+hide circle
+hide empty members
