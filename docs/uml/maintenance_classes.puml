@@ -1,0 +1,45 @@
+@startuml
+!include theme.iuml
+title Обслуговування та документи автомобіля
+class Vehicle {
+  registration_number: str
+  odometer_km: int
+  technical_condition: str
+}
+class MaintenancePlan {
+  title: str
+  due_date: date [0..1]
+  due_odometer_km: int [0..1]
+  repeat_days: int [0..1]
+  repeat_km: int [0..1]
+  status: PLANNED | IN_PROGRESS | COMPLETED | CANCELLED
+}
+class MaintenanceRecord {
+  created_by: User
+  performed_at: datetime
+  odometer_km: int
+  work_description: str
+  result_condition: str
+}
+class InsurancePolicy {
+  created_by: User
+  policy_number: str
+  insurer: str
+  valid_from: date
+  valid_until: date
+}
+class TechnicalInspection {
+  inspected_on: date
+  valid_until: date
+  result: PASSED | FAILED
+}
+Vehicle "1" -down- "0..*" MaintenancePlan
+Vehicle "1" -left- "0..*" InsurancePolicy
+Vehicle "1" -right- "0..*" TechnicalInspection
+MaintenancePlan "1" -down- "0..1" MaintenanceRecord
+note right of MaintenanceRecord
+  План описує майбутнє ТО.
+  Запис зберігає виконані роботи
+  та стан авто після обслуговування.
+end note
+@enduml
