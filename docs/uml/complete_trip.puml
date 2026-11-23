@@ -1,6 +1,6 @@
 @startuml
 title Завершення рейсу — транзакція й перерахунок нагадувань
-skinparam defaultFontName DejaVu Sans
+skinparam defaultFontName Arial
 actor "Керівник" as Manager
 participant "Web UI" as UI
 participant "TripViewSet" as API
@@ -25,16 +25,16 @@ group transaction.atomic()
     API --> UI : 400 або 409
   end
 end
-opt лише після успішного commit
-  Service -> Reminders : check_all() [robust callback]
+opt після успішного збереження
+  Service -> Reminders : check_all()
   Reminders -> DB : читати актуальні плани/пробіг
   Reminders -> Reminders : DueStrategy.evaluate()
-  Reminders -> DB : upsert Reminder / dedupe Notification
+  Reminders -> DB : оновити нагадування та повідомлення
   Service --> API : завершений рейс
   API --> UI : 200 JSON
 end
 note over Reminders, DB
-  Планова check_reminders відновлює стан
-  після пропущеного after-commit виклику.
+  Планова check_reminders щогодини
+  звіряє нагадування з актуальними даними.
 end note
 @enduml

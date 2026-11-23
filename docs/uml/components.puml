@@ -1,6 +1,6 @@
 @startuml
 title Компоненти модульного моноліту
-skinparam defaultFontName DejaVu Sans
+skinparam defaultFontName Arial
 component "HTML/JS UI\nКерівник / водій" as UI
 component "Django admin\nUsers / Groups" as Admin
 component "Compose scheduler\ncheck_reminders" as Cron
@@ -10,7 +10,7 @@ package "Один Django backend" {
   component "Maintenance / Compliance / Expense services" as Records
   component "ReminderService + DueStrategy" as Reminders
   component "BaseReport + конкретні звіти" as Reports
-  component "Django ORM / selectors" as ORM
+  component "Django ORM" as ORM
 }
 database "PostgreSQL" as DB
 UI --> API : JSON / session / CSRF
@@ -25,6 +25,6 @@ Operations --> ORM
 Records --> ORM
 Reminders --> ORM
 Reports --> ORM
-Admin --> ORM : лише accounts
+Admin --> ORM : користувачі та групи
 ORM --> DB
 @enduml

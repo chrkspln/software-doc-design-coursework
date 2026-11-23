@@ -1,7 +1,7 @@
 @startuml
 title Система управління автопарком — прецеденти базової версії
 left to right direction
-skinparam defaultFontName DejaVu Sans
+skinparam defaultFontName Arial
 actor "Керівник / диспетчер" as Manager
 actor "Адміністратор" as Admin
 actor "Планувальник задач" as Scheduler
@@ -43,10 +43,10 @@ DriverActor -- UC15
 DriverActor -- UC16
 note bottom of UC13
   Запуск після commit і періодично.
-  GET не виконує перерахунок.
 end note
 note bottom of DriverActor
-  Лише власні дані через User–Driver.
-  Рейси змінює керівник.
+  Водій переглядає свій профіль,
+  призначені рейси та повідомлення.
+  Диспетчер веде рейси.
 end note
 @enduml
