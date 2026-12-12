@@ -105,7 +105,11 @@ class UtilizationReport(BaseReport):
 
 class ExpenseReport(BaseReport):
     report_type = 'expenses'
-    definition = 'Сума записів Expense у UAH за датою incurred_on. Вартість страхування та ТО враховується через пов’язані витрати, повною сумою в день витрати.'
+    definition = (
+    'Загальна сума витрат у гривнях за обраний період. '
+    'Витрати на страхування та технічне обслуговування '
+    'враховуються в повному обсязі на дату їх здійснення.'
+    )
 
     def load_data(self, params, as_of):
         qs = Expense.objects.filter(incurred_on__range=(params['from'], params['to']))

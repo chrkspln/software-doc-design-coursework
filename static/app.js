@@ -8,6 +8,12 @@ const labels = {
   FUEL:'Паливо', REPAIR:'Ремонт / ТО', INSURANCE:'Страхування', FIT:'Придатний', UNFIT:'Непридатний',
   PASSED:'Пройдено', FAILED:'Не пройдено', DUE_SOON:'Наближається строк', DUE:'Настав строк', OVERDUE:'Прострочено', OK:'Чинний',
 };
+const operationLabels = {
+  'trip.planned':'Рейс заплановано', 'trip.replanned':'Рейс переплановано',
+  'trip.started':'Рейс розпочато', 'trip.completed':'Рейс завершено', 'trip.cancelled':'Рейс скасовано',
+  'maintenance.planned':'ТО заплановано', 'maintenance.updated':'План ТО змінено',
+  'maintenance.started':'ТО розпочато', 'maintenance.completed':'ТО завершено', 'maintenance.cancelled':'ТО скасовано',
+};
 const e = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const date = value => value ? new Date(value.length===10 ? value+'T12:00:00' : value).toLocaleString('uk-UA', {timeZone:'Europe/Kyiv',year:'numeric',month:'2-digit',day:'2-digit',...(value.length>10?{hour:'2-digit',minute:'2-digit'}:{})}) : '—';
 const money = value => new Intl.NumberFormat('uk-UA',{style:'currency',currency:'UAH'}).format(Number(value));
@@ -175,6 +181,16 @@ async function profile() {
   content.innerHTML=pageHeading('Мій профіль','Ваші облікові дані та документи.')+`<section class="panel"><div class="panel-body"><div class="profile-name">${e(d.full_name)}</div><dl class="profile-grid">${[['Телефон',d.phone],['Посвідчення',d.license_number],['Категорії',d.license_categories.join(', ')],['Чинне до',date(d.license_valid_until)],['Початок стажу',date(d.experience_started_on)],['Обліковий запис',state.me.username]].map(([label,val])=>`<div><dt>${label}</dt><dd>${e(val||'Не додано')}</dd></div>`).join('')}</dl></div></section><section class="panel"><div class="panel-title"><h2>Медогляди</h2></div>${table(d.medical_exams,[['Дата',r=>date(r.examined_on)],['Чинність до',r=>date(r.valid_until)],['Результат',r=>badge(r.result)]])}</section><p class="muted small">Для зміни документів зверніться до керівника автопарку.</p>`;
 }
 const columnNames={vehicle_id:'Авто №',vehicle:'Автомобіль',driver:'Водій',trip_id:'Рейс №',category:'Категорія',amount:'Сума, грн',currency:'Валюта',busy_hours:'Фактичні години',calendar_hours:'Календарні години',utilization_percent:'Завантаженість, %',planned_hours:'Планові години',distance_km:'Пробіг, км',duration_hours:'Тривалість, год'};
+async function auditEntries(path='audit-entries/') {
+  const data=await api(path);if(state.page!=='audit')return;
+  state.next=data.next;state.previous=data.previous;
+  const columns=[['Час',r=>date(r.occurred_at)],['Операція',r=>e(operationLabels[r.event_name]||r.event_name)],
+    ['Запис',r=>e((r.entity_type==='trips.trip'?'Рейс':'ТО')+' №'+r.entity_id)],
+    ['Виконавець',r=>e(r.actor_name||'Системна операція')],
+    ['Результат',r=>badge(r.details.to_status||r.details.status||'')]];
+  content.innerHTML=pageHeading('Історія операцій','Планування та зміни станів рейсів і технічного обслуговування.')+
+    `<section class="panel">${table(data.results,columns)}<div class="pagination"><span>${data.results.length} із ${data.count}</span><div>${state.previous?button('previous','← Назад'):''} ${state.next?button('next','Далі →'):''}</div></div></section>`;
+}
 async function reports() {
   const vehicles=await all('vehicles/'),drivers=await all('drivers/');
   if(state.page!=='reports')return;
@@ -243,7 +259,10 @@ document.addEventListener('click',async event=>{
     if(action==='create-document')await editForm(state.documentTab);
     if(action==='document-tab'){state.documentTab=id;await documents();}
     if(action==='search')await listPage(resource,null,document.querySelector('#search').value);
-    if(action==='next'||action==='previous')await listPage(resource,state[action]);
+    if(action==='next'||action==='previous') {
+      if(state.page==='audit')await auditEntries(state[action]);
+      else await listPage(resource,state[action]);
+    }
     if(action==='vehicle-detail')await detail('vehicles',id);
     if(action==='driver-detail')await detail('drivers',id);
     if(action==='trip-detail')await tripDetail(id);
@@ -265,7 +284,7 @@ document.addEventListener('click',async event=>{
   }catch(err){toast(err.message);}finally{target.disabled=false;}
 });
 
-const navManager=[['overview','◫','Огляд'],['vehicles','▱','Автомобілі'],['drivers','♧','Водії'],['trips','⇄','Рейси'],['maintenance','⚙','Техобслуговування'],['documents','▤','Документи'],['expenses','₴','Витрати'],['notifications','◷','Повідомлення'],['reports','▥','Звіти']];
+const navManager=[['overview','◫','Огляд'],['vehicles','▱','Автомобілі'],['drivers','♧','Водії'],['trips','⇄','Рейси'],['maintenance','⚙','Техобслуговування'],['documents','▤','Документи'],['expenses','₴','Витрати'],['notifications','◷','Повідомлення'],['reports','▥','Звіти'],['audit','≡','Історія операцій']];
 const navDriver=[['profile','○','Мій профіль'],['my/trips','⇄','Мої рейси'],['notifications','◷','Повідомлення']];
 async function render() {
   state.page=location.hash.slice(1)||(state.me.role==='DRIVER'?'profile':'overview');
@@ -281,6 +300,7 @@ async function render() {
     else if(state.page==='documents')await documents();
     else if(state.page==='notifications')await notifications();
     else if(state.page==='reports')await reports();
+    else if(state.page==='audit')await auditEntries();
     else if(state.page==='profile'){state.me=await api('me/');await profile();}
     else await listPage(state.page==='maintenance'?'maintenance-plans':state.page);
   }catch(err){content.innerHTML=`<div class="notice error">${e(err.message)}</div>`;}

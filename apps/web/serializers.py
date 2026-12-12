@@ -7,6 +7,7 @@ from apps.maintenance.models import MaintenancePlan, MaintenanceRecord
 from apps.compliance.models import InsurancePolicy, TechnicalInspection
 from apps.expenses.models import Expense
 from apps.reminders.models import Reminder, Notification
+from apps.audit.models import AuditEntry
 
 
 class StrictModelSerializer(serializers.ModelSerializer):
@@ -116,6 +117,16 @@ class ReminderSerializer(serializers.ModelSerializer):
     class Meta:
         model = Reminder
         fields = '__all__'
+
+
+class AuditEntrySerializer(serializers.ModelSerializer):
+    actor_name = serializers.CharField(source='actor.username', read_only=True, default=None)
+
+    class Meta:
+        model = AuditEntry
+        fields = ['id', 'event_id', 'event_name', 'entity_type', 'entity_id',
+                  'actor_name', 'occurred_at', 'details']
+        read_only_fields = fields
 
 
 class NotificationSerializer(serializers.ModelSerializer):

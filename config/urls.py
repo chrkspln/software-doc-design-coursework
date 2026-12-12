@@ -12,6 +12,7 @@ for prefix, view, name in [
     ('insurance-policies',api.PolicyViewSet,'policy'), ('technical-inspections',api.InspectionViewSet,'inspection'),
     ('expenses',api.ExpenseViewSet,'expense'), ('reminders',api.ReminderViewSet,'reminder'),
     ('notifications',api.NotificationViewSet,'notification'), ('my/trips',api.MyTripViewSet,'my-trip'),
+    ('audit-entries',api.AuditEntryViewSet,'audit-entry'),
 ]:
     router.register(prefix,view,basename=name)
 

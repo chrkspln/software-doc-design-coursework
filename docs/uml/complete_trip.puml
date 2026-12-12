@@ -1,40 +1,32 @@
 @startuml
-title Завершення рейсу — транзакція й перерахунок нагадувань
+title Завершення рейсу — State та Observer
 skinparam defaultFontName Arial
-actor "Керівник" as Manager
-participant "Web UI" as UI
-participant "TripViewSet" as API
-participant "TripService" as Service
-database "PostgreSQL" as DB
-participant "ReminderService" as Reminders
-Manager -> UI : час повернення, кінцевий одометр
-UI -> API : POST /trips/{id}/complete/ + CSRF
-API -> API : сесія, роль, serializer
-API -> Service : complete(id, data, actor)
+participant "Web UI / TripViewSet" as API
+participant TripService as Service
+participant "TripLifecycle / InProgressTripState" as State
+participant "EventPublisher / підписники" as Events
+database PostgreSQL as DB
+API -> Service : complete(id, odometer, at, actor)
 group transaction.atomic()
-  Service -> DB : lock Vehicle, Driver, Trip
-  DB --> Service : поточні дані
-  Service -> Service : IN_PROGRESS, час, одометр
-  alt валідація успішна
-    Service -> DB : Trip = COMPLETED;
-    Service -> DB : Vehicle.odometer = end_odometer
+  Service -> DB : блокування Vehicle, Driver, Trip
+  DB --> Service : актуальні дані
+  Service -> State : complete(odometer, at)
+  State -> State : перевірка стану, часу й одометра
+  alt успішна операція
+    State -> DB : рейс COMPLETED, одометр автомобіля
+    State --> Service : завершений рейс
+    Service -> Events : notify(trip.completed)
+    Events -> DB : AuditLogObserver: запис історії
+    Events -> Events : ReminderRefreshObserver: on_commit(check_all)
     Service -> DB : COMMIT
-  else конфлікт / помилка
+    note over Events, DB
+      Після commit ReminderService застосовує
+      стратегії дати й пробігу до актуальних даних.
+    end note
+    Service --> API : 200 JSON
+  else помилка перевірки або збереження
     Service -> DB : ROLLBACK
     Service --> API : прикладна помилка
-    API --> UI : 400 або 409
   end
 end
-opt після успішного збереження
-  Service -> Reminders : check_all()
-  Reminders -> DB : читати актуальні плани/пробіг
-  Reminders -> Reminders : DueStrategy.evaluate()
-  Reminders -> DB : оновити нагадування та повідомлення
-  Service --> API : завершений рейс
-  API --> UI : 200 JSON
-end
-note over Reminders, DB
-  Планова check_reminders щогодини
-  звіряє нагадування з актуальними даними.
-end note
 @enduml

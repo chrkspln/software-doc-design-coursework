@@ -2,7 +2,8 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 from apps.common.errors import Conflict
-from apps.common.services import save_validated, refresh_reminders
+from apps.common.services import save_validated
+from apps.common.observers import publish_change
 from apps.expenses.services import ExpenseService
 from apps.fleet.models import Vehicle
 from .models import MaintenancePlan, MaintenanceRecord
@@ -19,17 +20,17 @@ def lock_plan(pk):
 class MaintenanceService:
     @staticmethod
     @transaction.atomic
-    def plan(data):
+    def plan(data, actor=None):
         vehicle = Vehicle.objects.select_for_update().get(pk=data['vehicle'].pk)
         if vehicle.archived_at:
             raise Conflict('Автомобіль архівний.')
         obj = save_validated(MaintenancePlan(**data))
-        refresh_reminders()
+        publish_change('maintenance.planned', obj, actor, status=obj.status)
         return obj
 
     @staticmethod
     @transaction.atomic
-    def update(pk, data):
+    def update(pk, data, actor=None):
         obj = lock_plan(pk)
         if 'vehicle' in data:
             raise Conflict('Автомобіль плану ТО не змінюється; створіть новий план.')
@@ -38,12 +39,12 @@ class MaintenanceService:
         for key, value in data.items():
             setattr(obj, key, value)
         save_validated(obj)
-        refresh_reminders()
+        publish_change('maintenance.updated', obj, actor, status=obj.status)
         return obj
 
     @staticmethod
     @transaction.atomic
-    def start(pk):
+    def start(pk, actor=None):
         obj = lock_plan(pk)
         if obj.status != 'PLANNED' or obj.vehicle.archived_at:
             raise Conflict('ТО недоступне для початку.')
@@ -53,7 +54,7 @@ class MaintenanceService:
         obj.vehicle.technical_condition = Vehicle.Condition.IN_MAINTENANCE
         obj.vehicle.save()
         save_validated(obj)
-        refresh_reminders()
+        publish_change('maintenance.started', obj, actor, from_status='PLANNED', to_status=obj.status)
         return obj
 
     @staticmethod
@@ -78,16 +79,17 @@ class MaintenanceService:
                 due_date=timezone.localdate(now)+timedelta(days=obj.repeat_days) if obj.repeat_days else None,
                 due_odometer_km=obj.vehicle.odometer_km+obj.repeat_km if obj.repeat_km else None,
                 repeat_days=obj.repeat_days, repeat_km=obj.repeat_km))
-        refresh_reminders()
+        publish_change('maintenance.completed', obj, actor, from_status='IN_PROGRESS', to_status=obj.status,
+                       record_id=record.pk, odometer_km=record.odometer_km)
         return obj
 
     @staticmethod
     @transaction.atomic
-    def cancel(pk):
+    def cancel(pk, actor=None):
         obj = lock_plan(pk)
         if obj.status != 'PLANNED':
             raise Conflict('Скасувати можна лише заплановане ТО.')
         obj.status = 'CANCELLED'
         obj.save()
-        refresh_reminders()
+        publish_change('maintenance.cancelled', obj, actor, from_status='PLANNED', to_status=obj.status)
         return obj

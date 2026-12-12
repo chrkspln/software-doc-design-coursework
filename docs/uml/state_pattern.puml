@@ -1,0 +1,44 @@
+@startuml
+!include theme.iuml
+title State — поведінка рейсу за поточним станом
+top to bottom direction
+class TripService {
+  +start(id, at, actor)
+  +complete(id, odometer, at, actor)
+}
+class TripLifecycle <<Context>> #DFEBFA {
+  trip: Trip
+  state: TripState
+  +transition_to(status)
+  +replan(data)
+  +start(at)
+  +complete(odometer, at)
+  +cancel(reason)
+}
+abstract class TripState <<State>> #DFEBFA {
+  +replan(context, data)
+  +start(context, at)
+  +complete(context, odometer, at)
+  +cancel(context, reason)
+}
+class PlannedTripState #DFEBFA {
+  +replan(context, data)
+  +start(context, at)
+  +cancel(context, reason)
+}
+class InProgressTripState #DFEBFA {
+  +complete(context, odometer, at)
+}
+class CompletedTripState #DFEBFA
+class CancelledTripState #DFEBFA
+TripService .down.> TripLifecycle : після блокування ресурсів
+TripLifecycle o-right- TripState : поточний стан
+TripState <|-- PlannedTripState
+TripState <|-- InProgressTripState
+TripState <|-- CompletedTripState
+TripState <|-- CancelledTripState
+note bottom of TripLifecycle
+  Стан визначає поведінку операції.
+  TripService організовує транзакцію.
+end note
+@enduml

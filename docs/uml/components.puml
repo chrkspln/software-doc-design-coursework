@@ -10,6 +10,9 @@ package "Один Django backend" {
   component "Maintenance / Compliance / Expense services" as Records
   component "ReminderService + DueStrategy" as Reminders
   component "BaseReport + конкретні звіти" as Reports
+  component "TripLifecycle + TripState" as States
+  component "EventPublisher + підписники" as Events
+  component "AuditEntry / історія операцій" as Audit
   component "Django ORM" as ORM
 }
 database "PostgreSQL" as DB
@@ -18,8 +21,15 @@ API --> Operations
 API --> Records
 API --> Reminders : read
 API --> Reports
-Operations --> Reminders : after commit
-Records --> Reminders : after commit
+Operations --> States : дії рейсу
+Operations --> Events : події рейсу
+Records --> Events : події ТО
+Operations --> Reminders : зміни автомобіля / водія
+Records --> Reminders : зміни документів
+Events --> Reminders : після commit
+Events --> Audit : у транзакції операції
+API --> Audit : перегляд
+Audit --> ORM
 Cron --> Reminders : periodic check
 Operations --> ORM
 Records --> ORM

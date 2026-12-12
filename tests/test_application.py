@@ -24,6 +24,7 @@ from apps.reminders.models import Reminder, Notification
 from apps.reminders.services import ReminderService
 from apps.reminders.strategies import DateDueStrategy, MileageDueStrategy, DueContext, DueStatus
 from apps.reports.reports import UtilizationReport, ExpenseReport, UsageReport
+from apps.audit.models import AuditEntry
 
 
 class Fixtures:
@@ -337,3 +338,28 @@ class ConcurrencyTests(Fixtures, TransactionTestCase):
         self.assertEqual(result,['ok','ok'])
         self.assertEqual(Reminder.objects.filter(driver=self.driver).count(),1)
         self.assertEqual(Notification.objects.count(),2)
+
+    def test_simultaneous_completions_update_odometer_once(self):
+        trip = self.planned()
+        TripService.start(trip.pk, self.now - timedelta(hours=1))
+        result = self.run_parallel([
+            lambda: TripService.complete(trip.pk, 10120),
+            lambda: TripService.complete(trip.pk, 10240),
+        ])
+        self.assertEqual(sorted(result), ['conflict', 'ok'])
+        trip.refresh_from_db()
+        self.vehicle.refresh_from_db()
+        self.assertEqual(trip.status, 'COMPLETED')
+        self.assertEqual(self.vehicle.odometer_km, trip.end_odometer_km)
+        self.assertEqual(AuditEntry.objects.filter(event_name='trip.completed').count(), 1)
+
+    def test_start_and_cancel_cannot_both_succeed(self):
+        trip = self.planned()
+        result = self.run_parallel([
+            lambda: TripService.start(trip.pk),
+            lambda: TripService.cancel(trip.pk, 'Зміна плану'),
+        ])
+        self.assertEqual(sorted(result), ['conflict', 'ok'])
+        trip.refresh_from_db()
+        self.assertIn(trip.status, ['IN_PROGRESS', 'CANCELLED'])
+        self.assertEqual(AuditEntry.objects.filter(event_name__in=['trip.started', 'trip.cancelled']).count(), 1)

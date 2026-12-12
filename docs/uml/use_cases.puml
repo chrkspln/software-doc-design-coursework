@@ -24,6 +24,7 @@ rectangle "Система управління автопарком" {
   usecase "UC14 Власний профіль" as UC14
   usecase "UC15 Призначені мені рейси" as UC15
   usecase "UC16 Власні повідомлення" as UC16
+  usecase "UC17 Переглянути історію операцій" as UC17
 }
 Manager -- UC1
 Manager -- UC2
@@ -36,6 +37,7 @@ Manager -- UC8
 Manager -- UC9
 Manager -- UC10
 Manager -- UC11
+Manager -- UC17
 Admin -- UC12
 Scheduler -- UC13
 DriverActor -- UC14
